@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>First Pick &middot; FRSim scouting</title>
+  <meta name="description" content="OVR ratings, tournament brackets and match predictions for the top FRSim Rebuilt drivers.">
+  <meta name="theme-color" content="#3b82f6">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="First Pick">
+  <meta property="og:title" content="First Pick &middot; FRSim scouting">
+  <meta property="og:description" content="OVR ratings, tournament brackets and match predictions for the top FRSim Rebuilt drivers.">
+  <meta property="og:url" content="https://firstpicks.github.io/">
+  <meta property="og:image" content="https://firstpicks.github.io/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://firstpicks.github.io/og.png">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css?v=202611281601">
+</head>
+<body>
+<div class="fs">
+  <header class="fp-top" id="top">
+    <div class="fp-bar">
+      <a class="fp-brand" href="#profile" aria-label="First Pick home">
+        <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect x="2" y="2" width="28" height="28" rx="8" fill="url(#fpg)"/><path d="M10 23V9h11M10 16h8" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/><defs><linearGradient id="fpg" x1="0" y1="0" x2="32" y2="32"><stop offset="0" stop-color="#3b82f6"/><stop offset="1" stop-color="#ef4444"/></linearGradient></defs></svg>
+        <span>First Pick</span>
+      </a>
+      <nav class="fp-menu" id="fs-nav" aria-label="Sections">
+        <button type="button" data-view="profile" aria-pressed="false">Profile</button>
+        <div class="fp-dd">
+          <button type="button" class="fp-ddbtn" data-view="rankings" data-views="rankings leaders" aria-pressed="false" aria-haspopup="true" aria-expanded="false">Rankings<i aria-hidden="true"></i></button>
+          <div class="fp-ddmenu" role="menu">
+            <button type="button" role="menuitem" data-go="rankings:overall"><b>Overall</b><span>All modes plus tournaments</span></button>
+            <button type="button" role="menuitem" data-go="rankings:1v1"><b>1v1 Duel</b><span>Skill, rating and matchups</span></button>
+            <button type="button" role="menuitem" data-go="rankings:2v2"><b>2v2 Doubles</b><span>Best duos and partners</span></button>
+            <button type="button" role="menuitem" data-go="rankings:3v3"><b>3v3 Standard</b><span>Full alliance play</span></button>
+            <hr>
+            <button type="button" role="menuitem" data-go="leaders"><b>Leaders</b><span>Streaks, peaks and records</span></button>
+          </div>
+        </div>
+        <div class="fp-dd">
+          <button type="button" class="fp-ddbtn" data-view="tournaments" aria-pressed="false" aria-haspopup="true" aria-expanded="false">Tournaments<i aria-hidden="true"></i></button>
+          <div class="fp-ddmenu" role="menu">
+            <button type="button" role="menuitem" data-go="tournaments:standings"><b>Standings</b><span>Tournament power and roles</span></button>
+            <button type="button" role="menuitem" data-go="tournaments:results"><b>Event results</b><span>Quals, playoffs and brackets</span></button>
+            <button type="button" role="menuitem" data-go="tournaments:events"><b>Events</b><span>Every official event and division</span></button>
+          </div>
+        </div>
+        <div class="fp-dd">
+          <button type="button" class="fp-ddbtn" data-view="predictor" data-views="predictor compare alliance" aria-pressed="false" aria-haspopup="true" aria-expanded="false">Tools<i aria-hidden="true"></i></button>
+          <div class="fp-ddmenu" role="menu">
+            <button type="button" role="menuitem" data-go="predictor"><b>Match predictor</b><span>Who wins the next match</span></button>
+            <button type="button" role="menuitem" data-go="compare"><b>Compare drivers</b><span>Any two drivers side by side</span></button>
+            <button type="button" role="menuitem" data-go="alliance"><b>Alliance builder</b><span>Best 1st and 2nd picks for a captain</span></button>
+          </div>
+        </div>
+        <div class="fp-dd">
+          <button type="button" class="fp-ddbtn" data-view="about" data-views="about suggestions" aria-pressed="false" aria-haspopup="true" aria-expanded="false">More<i aria-hidden="true"></i></button>
+          <div class="fp-ddmenu right" role="menu">
+            <button type="button" role="menuitem" data-go="about"><b>How it works</b><span>Every score explained</span></button>
+            <button type="button" role="menuitem" data-go="suggestions"><b>Suggestions</b><span>Send an idea or report a bug</span></button>
+          </div>
+        </div>
+      </nav>
+      <div class="fp-dd fp-season">
+        <button type="button" class="fp-ddbtn fp-seasonbtn" id="fp-season-btn" aria-haspopup="true" aria-expanded="false"><span id="fp-season-name">Season 1</span><i aria-hidden="true"></i></button>
+        <div class="fp-ddmenu right" role="menu" id="fp-season-menu"></div>
+      </div>
+      <div class="fp-you" id="who">
+        <label for="fs-me" class="fp-sr">Your FRSim username</label>
+        <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><circle cx="10" cy="7" r="3.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 17c1.2-3 3.6-4.5 6.5-4.5s5.3 1.5 6.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        <input id="fs-me" type="search" list="fs-names" placeholder="Your username" autocomplete="off" spellcheck="false">
+      </div>
+    </div>
+    <div class="fp-sub">
+      <p class="fs-update" id="fs-update" data-draw="update-timer" data-source="meta">—</p>
+      <span class="fs-muted" id="fs-me-note" data-draw="me-note" data-source="players tournament excluded">—</span>
+    </div>
+    <datalist id="fs-names" data-draw="names" data-source="players tournament"></datalist>
+  </header>
+
+  <section class="fs-card fp-empty-note" id="fp-empty-note" hidden>
+    <h2 id="fp-empty-title">This season hasn't started yet</h2>
+    <p class="fs-muted" id="fp-empty-text">Its stats will appear here once it begins.</p>
+    <div class="fp-empty-actions" id="fp-empty-actions"></div>
+  </section>
+
+  <div class="fs-view" id="view-profile" data-view-panel="profile" hidden>
+    <section class="fs-card you" id="you">
+      <div class="fs-you-top" data-draw="you-top"></div>
+      <div class="fs-modes" data-draw="you-modes"></div>
+      <div class="fs-people">
+        <div id="you-partners"><h3>Best partners</h3><div class="fs-list" data-draw="you-partners" data-source="teammates"></div></div>
+        <div id="you-rivals"><h3>Matchups</h3><div class="fs-list" data-draw="you-rivals" data-source="rivals"></div></div>
+        <div id="you-robots"><h3>Your best robots</h3><div class="fs-list" data-draw="you-robots" data-source="robots"></div></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="fs-view" id="view-rankings" data-view-panel="rankings" hidden>
+    <section class="fs-head" id="rankings">
+      <h2>Rankings</h2>
+      <div class="fs-tools">
+        <div class="fs-seg" role="group" aria-label="Mode" id="fs-modes">
+          <button type="button" data-mode="overall" aria-pressed="true">Overall</button>
+          <button type="button" data-mode="1v1" aria-pressed="false">1v1</button>
+          <button type="button" data-mode="2v2" aria-pressed="false">2v2</button>
+          <button type="button" data-mode="3v3" aria-pressed="false">3v3</button>
+        </div>
+        <div class="fp-filters">
+          <label class="fp-chip"><span>Region</span><select id="fs-region" aria-label="Region"><option value="">All</option><option>NA</option><option>EU</option><option>AS</option><option>SA</option><option>OC</option></select></label>
+          <label class="fp-chip"><span>Rank</span><select id="fs-tier" aria-label="Rank tier"><option value="">All</option><option>Einstein</option><option>Champion</option><option>Titanium</option><option value="low">Aluminum or lower</option></select></label>
+          <label class="fp-chip"><span>Min games</span><select id="fs-ming" aria-label="Minimum games"><option value="0">Any</option><option value="50">50+</option><option value="150">150+</option><option value="300">300+</option></select></label>
+          <button type="button" class="fs-plain-btn fs-allbtn" aria-pressed="false">Show all stats</button>
+        </div>
+        <input id="fs-search" type="search" placeholder="Find a driver or robot" aria-label="Find a driver or robot">
+      </div>
+    </section>
+
+    <section id="lb-overall" data-lb="overall">
+      <div class="fs-scroll">
+        <table class="fs-table" data-source="players" data-row-key="player" data-sort-draw="lb-overall">
+          <thead><tr>
+            <th class="n" data-field="overallRank">#</th>
+            <th data-field="player">Driver</th>
+            <th data-field="overall">Overall skill</th>
+            <th class="n" data-field="ovrDelta7">7 days</th>
+            <th class="n" data-field="rankedOverall">Ranked</th>
+            <th class="n" data-field="tourneyScore">Tournaments</th>
+            <th class="n" data-field="m1_skill">1v1</th>
+            <th class="n" data-field="m2_skill">2v2</th>
+            <th class="n" data-field="m3_skill">3v3</th>
+            <th class="n" data-field="daysInactive">Days since played</th>
+            <th class="n" data-field="inactivityPenalty">Points lost to inactivity</th>
+            <th data-field="m1_bestRobot">Best 1v1 robot</th>
+            <th data-field="bestPartner">Best partner</th>
+          </tr></thead>
+          <tbody data-draw="lb-overall"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="lb-1v1" data-lb="1v1" hidden>
+      <div class="fs-scroll">
+        <table class="fs-table" data-source="players" data-row-key="player" data-sort-draw="lb-1v1">
+          <thead><tr>
+            <th class="n" data-field="m1_rank">#</th><th data-field="player">Driver</th><th data-field="m1_skill">Skill</th>
+            <th class="n" data-field="m1_rating">Rating</th><th class="n" data-field="m1_wins">W</th><th class="n" data-field="m1_losses">L</th><th class="n" data-field="m1_winPct">Win %</th>
+            <th class="n" data-field="m1_cRating">Rating score</th><th class="n" data-field="m1_cWin">Win % score</th><th class="n" data-field="m1_cAdj">Team-adjusted</th><th class="n" data-field="m1_cH2H">H2H</th><th class="n" data-field="m1_cMargin">Margin</th><th class="n" data-field="m1_cMech">Scoring</th><th class="n" data-field="m1_cForm">Form</th><th class="n" data-field="m1_cMvp">MVP</th>
+            <th class="n" data-field="m1_board">Board #</th><th data-field="m1_bestRobot">Best robot</th><th data-field="m1_bestVs">Best against</th><th data-field="m1_worstVs">Worst against</th>
+          </tr></thead>
+          <tbody data-draw="lb-1v1"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="lb-2v2" data-lb="2v2" hidden>
+      <div class="fs-scroll">
+        <table class="fs-table" data-source="players" data-row-key="player" data-sort-draw="lb-2v2">
+          <thead><tr>
+            <th class="n" data-field="m2_rank">#</th><th data-field="player">Driver</th><th data-field="m2_skill">Skill</th>
+            <th class="n" data-field="m2_rating">Rating</th><th class="n" data-field="m2_wins">W</th><th class="n" data-field="m2_losses">L</th><th class="n" data-field="m2_winPct">Win %</th>
+            <th class="n" data-field="m2_cRating">Rating score</th><th class="n" data-field="m2_cWin">Win % score</th><th class="n" data-field="m2_cAdj">Team-adjusted</th><th class="n" data-field="m2_cH2H">H2H</th><th class="n" data-field="m2_cMargin">Margin</th><th class="n" data-field="m2_cMech">Scoring</th><th class="n" data-field="m2_cForm">Form</th><th class="n" data-field="m2_cMvp">MVP</th>
+            <th class="n" data-field="m2_board">Board #</th><th data-field="m2_bestRobot">Best robot</th><th data-field="m2_bestWith">Best with</th><th data-field="m2_bestVs">Best against</th>
+          </tr></thead>
+          <tbody data-draw="lb-2v2"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="lb-3v3" data-lb="3v3" hidden>
+      <div class="fs-scroll">
+        <table class="fs-table" data-source="players" data-row-key="player" data-sort-draw="lb-3v3">
+          <thead><tr>
+            <th class="n" data-field="m3_rank">#</th><th data-field="player">Driver</th><th data-field="m3_skill">Skill</th>
+            <th class="n" data-field="m3_rating">Rating</th><th class="n" data-field="m3_wins">W</th><th class="n" data-field="m3_losses">L</th><th class="n" data-field="m3_winPct">Win %</th>
+            <th class="n" data-field="m3_cRating">Rating score</th><th class="n" data-field="m3_cWin">Win % score</th><th class="n" data-field="m3_cAdj">Team-adjusted</th><th class="n" data-field="m3_cH2H">H2H</th><th class="n" data-field="m3_cMargin">Margin</th><th class="n" data-field="m3_cMech">Scoring</th><th class="n" data-field="m3_cForm">Form</th><th class="n" data-field="m3_cMvp">MVP</th>
+            <th class="n" data-field="m3_board">Board #</th><th data-field="m3_bestRobot">Best robot</th><th data-field="m3_bestWith">Best with</th><th data-field="m3_bestVs">Best against</th>
+          </tr></thead>
+          <tbody data-draw="lb-3v3"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="fs-card fs-detail" id="scout" data-draw="detail" data-source="players robots teammates rivals"></section>
+  </div>
+
+  <div class="fs-view" id="view-leaders" data-view-panel="leaders" hidden>
+    <section class="fs-head" id="leaders-sec">
+      <h2>Leaders</h2>
+      <div class="fs-awards" data-draw="leaders" data-source="players teammates"></div>
+    </section>
+  </div>
+
+  <div class="fs-view" id="view-tournaments" data-view-panel="tournaments" hidden>
+    <section class="fp-pagehead">
+      <div><h2>Tournaments</h2><p class="fs-muted" data-draw="t-events-note" data-source="meta">—</p></div>
+      <div class="fs-seg" role="group" aria-label="Tournament section" id="fs-tsub">
+        <button type="button" data-tsub="standings" aria-pressed="true">Standings</button>
+        <button type="button" data-tsub="results" aria-pressed="false">Event results</button>
+        <button type="button" data-tsub="events" aria-pressed="false">Events</button>
+      </div>
+    </section>
+    <section class="fs-card you" id="t-you" data-tsub-panel="standings">
+      <div class="fs-you-top" data-draw="t-you" data-source="tournament"></div>
+    </section>
+
+    <section class="fs-head" id="t-awards-sec" data-tsub-panel="standings">
+      <h2>Tournament standouts</h2>
+      <p class="fs-muted">Best in the last 3 official tournaments, including every division.</p>
+      <div class="fs-awards" data-draw="t-awards" data-source="tournament"></div>
+    </section>
+
+    <section class="fs-head" id="t-board" data-tsub-panel="standings">
+      <h2>Tournament rankings</h2>
+      <div class="fs-tools">
+        <input id="fs-tsearch" type="search" placeholder="Find a driver" aria-label="Find a tournament driver">
+        <button type="button" class="fs-plain-btn fs-allbtn" aria-pressed="false">Show all stats</button>
+      </div>
+      <div class="fs-scroll">
+        <table class="fs-table" data-source="tournament" data-row-key="player" data-sort-draw="t-body">
+          <thead><tr>
+            <th class="n" data-field="tournamentRank">#</th><th data-field="player">Driver</th><th data-field="tournamentPower">Tournament power</th>
+            <th class="n" data-field="eventScore">Event score</th><th class="n" data-field="overall">Ranked skill</th><th class="n" data-field="points">Points</th>
+            <th class="n" data-field="events">Events</th><th class="n" data-field="titles">Titles</th><th class="n" data-field="finals">Finals</th><th class="n" data-field="top4">Top 4</th>
+            <th class="n" data-field="qualWins">Qual W</th><th class="n" data-field="qualLosses">Qual L</th><th class="n" data-field="qualSos">Qual SOS</th>
+            <th class="n" data-field="playoffWins">Playoff W</th><th class="n" data-field="playoffLosses">Playoff L</th><th class="n" data-field="playoffSos">Playoff SOS</th>
+            <th class="n" data-field="captain">As captain</th><th class="n" data-field="firstPick">As 1st pick</th><th class="n" data-field="secondPick">As 2nd pick</th>
+            <th class="n" data-field="captainTitles">Captain titles</th><th class="n" data-field="firstPickTitles">1st pick titles</th><th class="n" data-field="secondPickTitles">2nd pick titles</th>
+            <th class="n" data-field="comebackSeries">Comebacks</th><th class="n" data-field="lowerBracketWins">Lower bracket W</th><th class="n" data-field="lowerBracketTitles">Lower bracket titles</th>
+            <th class="n" data-field="clutchWins">Clutch W</th><th class="n" data-field="upsetWins">Upset W</th><th class="n" data-field="avgOppStrength">Avg opponent</th><th data-field="bestQualRank">Best qual rank</th>
+          </tr></thead>
+          <tbody data-draw="t-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="fs-card fs-detail" id="t-scout" data-tsub-panel="standings" data-draw="t-detail" data-source="tournament playerEvents"></section>
+
+    <section class="fs-head" id="t-results" data-tsub-panel="results" hidden>
+      <h2>Event results</h2>
+      <div class="fs-tools">
+        <select class="dash-select fs-select" id="fs-evpick" data-draw="ev-pick" data-source="events" aria-label="Event"></select>
+        <p class="fs-muted">Difficulty = how much stronger your opponents were than your partners. Click any column name to learn more.</p>
+      </div>
+      <div class="fs-split2">
+        <div class="fs-head">
+          <h3>Qualifications</h3>
+          <div class="fs-scroll short">
+            <table class="fs-table plain" data-source="eventQuals" data-row-key="player">
+              <thead><tr><th class="n">Rank</th><th>Driver</th><th class="n">W-L-T</th><th class="n">Avg RP</th><th class="n">Avg score</th><th class="n">Event rating</th><th class="n">Opponents</th><th class="n">Partners</th><th class="n">Difficulty</th></tr></thead>
+              <tbody data-draw="ev-quals"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="fs-head">
+          <h3>Playoffs</h3>
+          <div class="fp-bracket" data-draw="ev-playoffs" data-source="eventPlayoffs"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="fs-head" id="t-events" data-tsub-panel="events" hidden>
+      <h2>Events</h2>
+      <div class="fs-scroll">
+        <table class="fs-table plain" data-source="events" data-row-key="eventId" data-sort-draw="ev-body">
+          <thead><tr>
+            <th data-field="date">Date</th><th data-field="event">Event</th><th data-field="game">Game</th><th data-field="mode">Mode</th>
+            <th data-field="official">Official</th><th class="n" data-field="teams">Teams</th><th class="n" data-field="fieldStrength">Field strength</th>
+            <th class="n" data-field="weight">Value</th><th data-field="champion">Champion</th><th data-field="championFromLower">From lower bracket</th>
+          </tr></thead>
+          <tbody data-draw="ev-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <div class="fs-view" id="view-predictor" data-view-panel="predictor" hidden>
+    <section class="fs-card" id="predictor">
+      <div class="fs-head">
+        <h2>Who wins the next match?</h2>
+        <p class="fs-muted">Type driver names from the list. For someone not listed, type any name and add their rating in the box next to it.</p>
+      </div>
+      <div class="fs-tools">
+        <div class="fs-seg" role="group" aria-label="Match mode" id="fs-pmode">
+          <button type="button" data-pmode="1" aria-pressed="true">1v1</button>
+          <button type="button" data-pmode="2" aria-pressed="false">2v2</button>
+          <button type="button" data-pmode="3" aria-pressed="false">3v3</button>
+        </div>
+        <button type="button" id="fs-swap" class="fs-plain-btn">Swap sides</button>
+      </div>
+      <div class="fs-pred">
+        <div class="fs-team" id="team-a">
+          <h3>Blue alliance</h3>
+          <div class="fs-slot" data-slot="a1"><input type="text" id="pa1" list="fs-names" placeholder="Driver 1" aria-label="Blue driver 1"><input type="number" id="ra1" placeholder="Rating" aria-label="Blue driver 1 rating"></div>
+          <div class="fs-slot" data-slot="a2" hidden><input type="text" id="pa2" list="fs-names" placeholder="Driver 2" aria-label="Blue driver 2"><input type="number" id="ra2" placeholder="Rating" aria-label="Blue driver 2 rating"></div>
+          <div class="fs-slot" data-slot="a3" hidden><input type="text" id="pa3" list="fs-names" placeholder="Driver 3" aria-label="Blue driver 3"><input type="number" id="ra3" placeholder="Rating" aria-label="Blue driver 3 rating"></div>
+        </div>
+        <div class="fs-team" id="team-b">
+          <h3>Red alliance</h3>
+          <div class="fs-slot" data-slot="b1"><input type="text" id="pb1" list="fs-names" placeholder="Driver 1" aria-label="Red driver 1" value="EinSteiner3"><input type="number" id="rb1" placeholder="Rating" aria-label="Red driver 1 rating"></div>
+          <div class="fs-slot" data-slot="b2" hidden><input type="text" id="pb2" list="fs-names" placeholder="Driver 2" aria-label="Red driver 2"><input type="number" id="rb2" placeholder="Rating" aria-label="Red driver 2 rating"></div>
+          <div class="fs-slot" data-slot="b3" hidden><input type="text" id="pb3" list="fs-names" placeholder="Driver 3" aria-label="Red driver 3"><input type="number" id="rb3" placeholder="Rating" aria-label="Red driver 3 rating"></div>
+        </div>
+      </div>
+      <div class="fs-result" data-draw="predict" data-source="players tournament"></div>
+    </section>
+    <details id="pred-method">
+      <summary>How the prediction works</summary>
+      <ul>
+        <li>It blends three things for the chosen mode. Rating gap counts 45%: a 200-point gap is about a 76% favorite on its own. Head-to-head strength counts 35%: how each driver has done against the actual opponents they've faced. Skill score counts 20%.</li>
+        <li>Teams are compared by their average rating and skill, and their total head-to-head strength.</li>
+        <li>A driver who hasn't played recently loses a little rating, matching their inactivity penalty.</li>
+        <li>A driver with no stats in that mode uses their best rating in another mode. A tournament-only driver uses 1,000 unless you type a rating.</li>
+      </ul>
+    </details>
+  </div>
+
+  <div class="fs-view" id="view-compare" data-view-panel="compare" hidden>
+    <section class="fp-pagehead">
+      <div><h2>Compare drivers</h2><p class="fs-muted">Pick any two drivers. The better number in each row is highlighted.</p></div>
+    </section>
+    <section class="fs-card" id="compare">
+      <div class="fp-vs-pick">
+        <label class="fp-field blue"><span>Blue</span><input type="text" id="cmp-a" list="fs-names" placeholder="Driver" autocomplete="off" spellcheck="false"></label>
+        <button type="button" id="cmp-swap" class="fs-plain-btn" aria-label="Swap drivers">⇄</button>
+        <label class="fp-field red"><span>Red</span><input type="text" id="cmp-b" list="fs-names" placeholder="Driver" autocomplete="off" spellcheck="false"></label>
+      </div>
+      <div data-draw="compare" data-source="players tournament teammates rivals robots"></div>
+    </section>
+  </div>
+
+  <div class="fs-view" id="view-alliance" data-view-panel="alliance" hidden>
+    <section class="fp-pagehead">
+      <div><h2>Alliance builder</h2><p class="fs-muted">Pick a captain and get the best 1st and 2nd picks, using 3v3 OVR plus how well each pair has done together. Click a suggestion to lock it in.</p></div>
+    </section>
+    <section class="fs-card" id="alliance">
+      <div class="fp-vs-pick">
+        <label class="fp-field gold"><span>Captain</span><input type="text" id="al-cap" list="fs-names" placeholder="Captain" autocomplete="off" spellcheck="false"></label>
+        <label class="fp-field"><span>1st pick</span><input type="text" id="al-p1" list="fs-names" placeholder="Auto" autocomplete="off" spellcheck="false"></label>
+        <label class="fp-field"><span>2nd pick</span><input type="text" id="al-p2" list="fs-names" placeholder="Auto" autocomplete="off" spellcheck="false"></label>
+      </div>
+      <div class="fp-field wide"><span>Already taken <small class="fs-muted">(names separated by commas, left out of suggestions)</small></span><input type="text" id="al-taken" placeholder="e.g. EinSteiner3, BossCamp" autocomplete="off" spellcheck="false"></div>
+      <div data-draw="alliance" data-source="players teammates"></div>
+    </section>
+  </div>
+
+  <div class="fs-view" id="view-about" data-view-panel="about" hidden>
+    <section class="fs-head" id="about-how">
+      <h2>How it works</h2>
+      <div class="fs-key">
+        <p><b>Click any stat</b> anywhere on the site (or the little <b>?</b> next to a column name) to see what it means.</p>
+        <p><b>OVR</b> works like in sports games: the best drivers are 99, and a typical top-100 driver is in the high 70s. It mixes rating, wins, who you beat and more, so a high rating alone isn't enough.</p>
+        <p><b>Tested against real results.</b> <span data-draw="accuracy" data-source="players eventQuals eventPlayoffs">—</span></p>
+        <p><b>Updates:</b> ratings, records and tournaments refresh every hour; every profile is re-read and every score recalculated once a day.</p>
+        <p><b>Fair play:</b> likely smurfs (under 15 hours played but a very high rank) are left out, and drivers who haven't played in a few days lose a few points.</p>
+      </div>
+    </section>
+    <section class="fs-head" id="about-stats">
+      <h2>Every stat, in plain words</h2>
+      <div class="fp-glosses" data-draw="glossary"></div>
+    </section>
+    <section class="fs-head" id="about-smurfs">
+      <h2>Left out as likely smurfs</h2>
+    <p>Drivers with under 15 hours played who are rated 1,250 or higher in some mode, or score 60+ skill, are left out of every ranking.</p>
+    <div class="fs-wrap">
+      <table class="fs-mini" data-source="excluded" data-row-key="player">
+        <thead><tr><th data-field="player">Driver</th><th class="n" data-field="hoursPlayed">Hours</th><th class="n" data-field="accountAgeDays">Account age (days)</th><th class="n" data-field="bestRating">Best rating</th><th class="n" data-field="rankedGames">Ranked games</th><th data-field="reason">Why</th></tr></thead>
+        <tbody data-draw="smurfs"></tbody>
+      </table>
+    </div>
+    </section>
+  </div>
+
+  <div class="fs-view" id="view-suggestions" data-view-panel="suggestions" hidden>
+    <section class="fs-card fs-suggest" id="suggest">
+      <div class="fs-head">
+        <h2>Suggestions</h2>
+        <p class="fs-muted">Spot a wrong number, want a new stat, or have an idea? Send it here. Every suggestion gets read.</p>
+      </div>
+      <form id="fs-suggest-form" class="fs-form" name="suggestions" method="POST" data-netlify="true" netlify-honeypot="_gotcha" novalidate>
+        <input type="hidden" name="form-name" value="suggestions">
+        <div class="fs-form-row">
+          <label for="sg-name">Your FRSim username <span class="fs-muted">(optional)</span></label>
+          <input id="sg-name" name="username" type="text" maxlength="40" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="fs-form-row">
+          <label for="sg-type">Type</label>
+          <select id="sg-type" name="type">
+            <option>Idea</option>
+            <option>New stat</option>
+            <option>Wrong number</option>
+            <option>Bug</option>
+            <option>Other</option>
+          </select>
+        </div>
+        <div class="fs-form-row wide">
+          <label for="sg-msg">Your suggestion</label>
+          <textarea id="sg-msg" name="message" rows="6" maxlength="2000" required placeholder="What would make First Pick better?"></textarea>
+        </div>
+        <input id="sg-trap" name="_gotcha" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" class="fs-trap">
+        <div class="fs-form-row wide fs-form-actions">
+          <button type="submit" class="fs-submit" id="sg-send">Send suggestion</button>
+          <span class="fs-muted" id="sg-status" data-draw="suggest-status" aria-live="polite">—</span>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <p class="fs-foot">First Pick · Fan-made scouting board for FRSim Rebuilt · Data from rebuilt.frsim.com, Nov 28, 2026 · Not affiliated with FRSim</p>
+</div>
+  <script>
+  (function () {
+    var C = window.FP_SEASONS = {"current":"1","withData":["1"],"seasons":[{"id":"1","name":"Season 1","status":"live"},{"id":"2","name":"Season 2","status":"upcoming"}]};
+    var q = (new URLSearchParams(location.search).get('season') || C.current).toLowerCase();
+    if (q !== 'all' && !C.seasons.some(function (s) { return s.id === q; })) q = C.current;
+    var ids = q === 'all' ? C.withData : [q];
+    window.FP_SEASON_SEL = { id: q, ids: ids };
+    ids.forEach(function (id) { if (C.withData.indexOf(id) < 0) return; ['players','robots','teammates','rivals','tournament','events','playerEvents','excluded','eventQuals','eventPlayoffs','meta','history'].forEach(function (s) { document.write('<script src="seasons/' + id + '/' + s + '.js?v=202611281601"><\/script>'); }); });
+  })();
+  </script>
+  <script src="js/seasons.js?v=202611281601"></script>
+  <script src="js/config.js?v=202611281601"></script>
+  <script src="js/runtime.js?v=202611281601"></script>
+  <script src="js/app.js?v=202611281601"></script>
+  <script>FP_START();</script>
+</body>
+</html>

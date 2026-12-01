@@ -9,7 +9,7 @@
        against you than they normally do); FRSim has no "points prevented" number.
      - Opponent OVR in 1v1 (beat a higher OVR = reward more, lose to a lower one = cost more); opponent AND teammate OVR
        in 2v2 and 3v3, same logic.
-     - Ranked 70%, tournaments 30%. Blocks aren't used anywhere. */
+     - Ranked 70%, tournaments 30%. Blocks count in 2v2 and 3v3 only, as a third stat (not in 1v1 or tournaments). */
 (function () {
   const L = window.LAB || { boards: {}, events: [] }, MATCHES = window.LAB_MATCHES || [];
   // win: matches counted per mode for each driver (their newest); ig/ip/ic: inactivity grace days, OVR off per extra day, max
@@ -21,9 +21,10 @@
   // eye-test list (with the list itself switched off, and checked on list drivers the tuning didn't see): 80 / 20.
   // tr: how much of Scoring is the track record; t1 / tg / tt: its parts (Season 1 OVR 3, ranked games 2, titles 1)
   // anK: the Defense 99 is set by the anK-th best defender (so one extreme number can't squash everyone)
-  const DEF = { s1: 80, d1: 20, sT: 80, dT: 20, tr: 75, t1: 3, tg: 2, tt: 1, anK: 3, ranked: 70, tourn: 30, ob: 10, big: 10, m1: 25, m2: 40, m3: 35, win: 50, ig: 3, ip: 1, ic: 10, ss: 100, eye: 0 };   // (eye: the list is taken out, 0)
+  // bT: Blocks, a third stat in 2v2 and 3v3 only (not 1v1)
+  const DEF = { s1: 80, d1: 20, sT: 80, dT: 20, bT: 30, tr: 75, t1: 3, tg: 2, tt: 1, anK: 3, ranked: 70, tourn: 30, ob: 10, big: 10, m1: 25, m2: 40, m3: 35, win: 50, ig: 3, ip: 1, ic: 30, ss: 100, eye: 0 };   // (eye: the list is taken out, 0)
   // (saved weights key: a new name whenever the defaults change, so old saved settings don't hide the new defaults)
-  const WKEY = 'labW18';
+  const WKEY = 'labW19';
   let W = Object.assign({}, DEF, JSON.parse(localStorage.getItem(WKEY) || '{}'));
   // The eye test: David and Chromey's "actual good ranking overall" from the FIRST picks doc (Dec 1), best first.
   // (Pongo = Homeless_Gamer, Lifesense = Larpsense12 in FRSim's names.)
@@ -76,6 +77,10 @@
   // 99 and everyone else is compared with them. allowed = share of an opponent's normal points they still score against
   // you (base = the points one driver normally scores in that mode); rating = 99 x best's allowed / yours. That's about 1
   // point lower for every 1% of an opponent's normal points a driver takes away less than the best.
+  // Not playing: after `ig` free days, every extra day costs more than the last (the 1st extra day `ip` OVR, the 2nd
+  // 2 x ip, the 3rd 3 x ip, ...), up to `ic` off in all, since the longer someone is away the less their last matches
+  // say about them now. It's gone the moment they play again.
+  const penOf = (days) => { if (days == null) return 0; const k = Math.max(0, Math.floor(days) - W.ig); return Math.min(W.ic, W.ip * k * (k + 1) / 2); };
   const held99 = (v, top, base) => { if (!(base > 0)) return 50; const al = (x) => Math.max(0.05, 1 - x / base); return clamp(99 * al(top) / al(v), 1, 99); };
   // Points held down (Defense) and robots, worked out from every match at once. Each alliance's score = the normal level
   // + its drivers' scoring and their robots' scoring - the other side's defense and their robots' defense. So a driver's
@@ -126,9 +131,9 @@
       S.RG[g.m].push(g);
       if (g.left || g.dead) continue;   // someone left or wasn't really playing: the result counts, the stats don't
       for (const d of g.d) { if (!set.has(d[0])) continue;
-        const s = S.SB[g.m].get(d[0]) || { n: 0, pts: 0, made: 0, shots: 0, nf: 0, fed: 0, launched: 0, games: [] };
-        s.n++; s.pts += d[3] || 0; s.made += d[4] || 0; s.shots += d[5] || 0; if (d[7] != null) { s.nf++; s.fed += d[7]; s.launched += d[8] || 0; }
-        s.games.push([d[3] || 0, d[7], d[2] == null ? null : String(d[2]), d[1] === 'r' ? g.B : g.A]); S.SB[g.m].set(d[0], s);   // [points, passes, robot, opponents]
+        const s = S.SB[g.m].get(d[0]) || { n: 0, pts: 0, blk: 0, made: 0, shots: 0, nf: 0, fed: 0, launched: 0, games: [] };
+        s.n++; s.pts += d[3] || 0; s.blk += d[6] || 0; s.made += d[4] || 0; s.shots += d[5] || 0; if (d[7] != null) { s.nf++; s.fed += d[7]; s.launched += d[8] || 0; }
+        s.games.push([d[3] || 0, d[7], d[2] == null ? null : String(d[2]), d[1] === 'r' ? g.B : g.A, d[6] || 0]); S.SB[g.m].set(d[0], s);   // [points, passes, robot, opponents, blocks]
         if (d[2] != null) { if (!S.USE[g.m].has(d[0])) S.USE[g.m].set(d[0], new Map()); const u = S.USE[g.m].get(d[0]); u.set(String(d[2]), (u.get(String(d[2])) || 0) + 1); } }
     }
     // Robots and points held down (see fitHeld), per mode. Matches where someone left early are skipped here.
@@ -284,9 +289,16 @@
           acc: s.shots ? s.made / s.shots : null, def: f ? f.def : 0, off: f ? f.off : 0,
           ptsA: pts2 / n, ptsS: (ptsSum + 3 * muP) / (n + 3), ptsS2: (pts2 + 3 * muP2) / (n + 3), fedS: fg.length ? (fedSum + 5 * muF) / (fg.length + 5) : null });
       }
+      // Blocks, in 2v2 and 3v3 only: each match counts as a share of 35 blocks (35 or more = 100%), averaged over the
+      // driver's matches and pulled toward the mode's normal for few matches (about 15). Not used in 1v1.
+      const team = m !== '1v1', bp = (b) => Math.min(b || 0, 35) / 35;
+      if (team) { let sb = 0, nb = 0; for (const s of M.SB[m].values()) for (const g of s.games) { sb += bp(g[4]); nb++; } const muB = nb ? sb / nb : 0;
+        for (const [p, s] of M.SB[m]) { const v = V.get(p), bs = s.games.reduce((t, g) => t + bp(g[4]), 0); v.blkS = (bs + 15 * muB) / (s.n + 15); v.rawBlk = s.blk / s.n; v.blkPct = bs / s.n; } }
       // (the 99 for each stat comes from ranked drivers only: 100+ games played and 10+ matches in this mode)
       const pool = [...V].filter(([p, v]) => M.ELIG.has(p) && v.n >= 10).map(([, v]) => v), pl = pool.length ? pool : [...V.values()];
-      const topS2 = Math.max(...pl.map((v) => v.ptsS2)), topD = (W.anK > 1 ? pl.filter((v) => v.n >= (W.anN || 10)).map((v) => v.def).sort((a, b) => b - a)[W.anK - 1] : null) ?? Math.max(...pl.map((v) => v.def));
+      // (the 99 for points held down and for blocks is set by the anK-th best, so one extreme number can't squash everyone)
+      const kth = (f) => (W.anK > 1 ? pl.filter((v) => v.n >= (W.anN || 10)).map(f).sort((a, b) => b - a)[W.anK - 1] : null) ?? Math.max(...pl.map(f));
+      const topS2 = Math.max(...pl.map((v) => v.ptsS2)), topD = kth((v) => v.def), topB = team ? kth((v) => v.blkS) : null;
       // Scoring: points per match with robots and the defense faced taken into account, as a share of the best
       // (tested against plain points, "points added" by the whole side, and shot accuracy: this one matched the eye-test
       // list best and picked winners best)
@@ -300,13 +312,14 @@
       // count as they build up matches with passes recorded, up to the doc's feeding share of it (20 of 55 in 1v1, 20 of 50
       // in 2v2 and 3v3); with no passes recorded it's points held down only. Every driver with stats gets an action score
       // here, since opponents' and teammates' OVR is part of the reward or penalty.
-      const [ws, wd] = m === '1v1' ? [W.s1, W.d1] : [W.sT, W.dT], ps = m === '1v1' ? 20 / 55 : 20 / 50;
+      // In 2v2 and 3v3, Blocks is a third stat next to Scoring and Defense & Feeding, at weight bT.
+      const [ws, wd] = m === '1v1' ? [W.s1, W.d1] : [W.sT, W.dT], ps = m === '1v1' ? 20 / 55 : 20 / 50, wb = team ? (W.bT || 0) : 0;
       const ACT = new Map();
       for (const [p, v] of V) {
         const scP = scOf(v), tr = trOf(p), sc = tr != null ? (1 - W.tr / 100) * scP + (W.tr / 100) * tr : scP, held = held99(v.def, topD, F.base);
         const fe = feedOn && v.nf ? r99(v.fedS, topF) : null, hw = wd * (1 - ps), wfe = fe != null ? wd * ps * v.nf / (v.nf + 5) : 0;
-        const de = (hw * held + wfe * (fe || 0)) / ((hw + wfe) || 1);
-        ACT.set(p, { sc, scP, tr, de, held, fe, wfe, hw, act: (ws * sc + wd * de) / ((ws + wd) || 1) });
+        const de = (hw * held + wfe * (fe || 0)) / ((hw + wfe) || 1), blk = team ? r99(v.blkS, topB) : null;
+        ACT.set(p, { sc, scP, tr, de, held, fe, wfe, hw, blk, wb, act: (ws * sc + wd * de + wb * (blk || 0)) / ((ws + wd + wb) || 1) });
       }
       const actMu = avg([...ACT].filter(([p]) => M.ELIG.has(p)).map(([, a]) => a.act)) || 50;
       const OPP = oppAdjust(M.RG[m], (p) => (ACT.has(p) ? ACT.get(p).act : actMu), (g, p) => { const s = M.WIN.get(g); return !s || s.has(p); });
@@ -315,7 +328,7 @@
         const a = ACT.get(p), adj = OPP.adj.get(p) || 0, wl = M.WL[m].get(p) || [0, 0];
         const u = M.USE[m].get(p), bots = u ? [...u].sort((x, y) => y[1] - x[1]).slice(0, 3) : [];
         get(p).modes[m] = { n: v.n, w: wl[0], l: wl[1], pts: v.pts, ptsA: v.ptsA, raw: v.raw, nf: v.nf, rawFed: v.rawFed, launched: v.launched, acc: v.acc, def: v.def, hb: F.base,
-          bots: bots.map(([t, k2]) => [t, k2, rq(t)]), sc: a.sc, scP: a.scP, tr: a.tr, de: a.de, held: a.held, fe: a.fe, wfe: a.wfe, hw: a.hw, act: a.act, adj, opp: OPP.det.get(p) || [], ovr: clamp(a.act + adj, 1, 99) };
+          bots: bots.map(([t, k2]) => [t, k2, rq(t)]), sc: a.sc, scP: a.scP, tr: a.tr, de: a.de, held: a.held, fe: a.fe, wfe: a.wfe, hw: a.hw, blk: a.blk, wb: a.wb, rawBlk: v.rawBlk, blkPct: v.blkPct, act: a.act, adj, opp: OPP.det.get(p) || [], ovr: clamp(a.act + adj, 1, 99) };
       }
     }
     // Tournaments, the same way: scoring = points per game compared with that event's average driver (the best
@@ -342,9 +355,9 @@
     const pre = [];
     for (const p of LISTED) {
       const x = per.get(p) || { modes: {} };
-      let sw = 0, so = 0, ssc = 0, sde = 0, sfe = 0, sfw = 0, sadj = 0, rn = 0;
-      for (const m of MODES) { const v = x.modes[m]; if (!v) continue; const wgt = (MW[m] || 0) * v.n / (v.n + 5); sw += wgt; so += wgt * v.ovr; ssc += wgt * v.sc; sde += wgt * v.de; if (v.fe != null) { sfe += wgt * v.fe; sfw += wgt; } sadj += wgt * v.adj; rn += v.n; }
-      const R = sw ? { ovr: so / sw, sc: ssc / sw, de: sde / sw, fe: sfw ? sfe / sfw : null, adj: sadj / sw } : null, t = x.tour || null;
+      let sw = 0, so = 0, ssc = 0, sde = 0, sfe = 0, sfw = 0, sadj = 0, rn = 0, sbk = 0, sbw = 0;
+      for (const m of MODES) { const v = x.modes[m]; if (!v) continue; const wgt = (MW[m] || 0) * v.n / (v.n + 5); sw += wgt; so += wgt * v.ovr; ssc += wgt * v.sc; sde += wgt * v.de; if (v.fe != null) { sfe += wgt * v.fe; sfw += wgt; } if (v.blk != null) { sbk += wgt * v.blk; sbw += wgt; } sadj += wgt * v.adj; rn += v.n; }
+      const R = sw ? { ovr: so / sw, sc: ssc / sw, de: sde / sw, fe: sfw ? sfe / sfw : null, blk: sbw ? sbk / sbw : null, adj: sadj / sw } : null, t = x.tour || null;
       if (R || t) pre.push({ p, x, R, t, rn });
     }
     // Tournaments count more the more tournament games a driver has (their full 30% from 25 games; the rest stays with
@@ -355,7 +368,7 @@
       const parts = [[R && R.ovr, wR], [t && t.ovr, wT]].filter(([v, w]) => v != null && w > 0), pw = parts.reduce((s, [, w]) => s + w, 0) || 1;
       const blend = (k) => { const ps = [[R && R[k], wR], [t && t[k], wT]].filter(([v, w]) => v != null && w > 0), ww = ps.reduce((s, [, w]) => s + w, 0); return ww ? ps.reduce((s, [v, w]) => s + v * w, 0) / ww : null; };
       const off = OFF.get(p) || {}, offBest = MODES.filter((m) => off[m]).sort((a, b) => off[a].place - off[b].place)[0];
-      ROWS.push({ p, raw: parts.reduce((s, [v, w]) => s + v * w, 0) / pw, rankedRaw: R ? R.ovr : null, tourRaw: t ? t.ovr : null, sc: blend('sc'), de: blend('de'), fe: R ? R.fe : null, ob: blend('adj'),
+      ROWS.push({ p, raw: parts.reduce((s, [v, w]) => s + v * w, 0) / pw, rankedRaw: R ? R.ovr : null, tourRaw: t ? t.ovr : null, sc: blend('sc'), de: blend('de'), fe: R ? R.fe : null, blk: R ? R.blk : null, ob: blend('adj'),
         off: offBest ? off[offBest].place : null, offLabel: offBest ? '#' + off[offBest].place + ' ' + offBest : null, rn, tn: t ? t.n : 0, x, titles: TITLES.get(p) || 0, trk: TR.get(p) || null });
     }
     // Only drivers with at least `ss` games played (every ranked match here + tournament games) are ranked. Everyone
@@ -400,7 +413,7 @@
     for (const r of ROWS) { r.eye = EYEPOS.get(r.p) || null; if (r.eye && r.elig && we && order.length) { r.eyeTarget = order[Math.min(order.length - 1, r.eye - 1)]; r.raw = (1 - we) * r.raw + we * r.eyeTarget; } }
     const k0 = scaleOf('raw');
     for (const r of ROWS) { const last = M.LAST.get(r.p); r.days = last == null ? null : (M.asOf - last) / 864e5;
-      r.pen = r.days == null ? 0 : Math.min(W.ic, Math.max(0, Math.floor(r.days) - W.ig) * W.ip); r.score = r.raw - r.pen / k0; }
+      r.pen = penOf(r.days); r.score = r.raw - r.pen / k0; }
     const k99 = scaleOf('score');
     ROWS.sort((a, b) => b.score - a.score);
     let place = 0;
@@ -429,12 +442,12 @@
         }
       }
       const raw = (p) => base.get(p) + (bonus.get(p) || 0), kk0 = 99 / (Math.max(...L2.filter(okM).map((o) => raw(o.r.p)), 1) || 99);
-      const rows = L2.map((o) => { const p = o.r.p, last = M.LASTM[m].get(p), days = last == null ? null : (M.asOf - last) / 864e5, pen = days == null ? 0 : Math.min(W.ic, Math.max(0, Math.floor(days) - W.ig) * W.ip);
+      const rows = L2.map((o) => { const p = o.r.p, last = M.LASTM[m].get(p), days = last == null ? null : (M.asOf - last) / 864e5, pen = penOf(days);
         return { p, r: o.r, v: o.v, elig: okM(o), big: bonus.get(p) || 0, days, pen, score: raw(p) - pen / kk0 }; });
       const kk = 99 / (Math.max(...rows.filter((x) => x.elig).map((x) => x.score), 1) || 99);
       rows.sort((a, b) => b.score - a.score); let pl = 0;
       for (const x of rows) { const off = (OFF.get(x.p) || {})[m];
-        Object.assign(x, { ovr: clamp(x.score * kk, 1, 99), sc: x.v.sc, de: x.v.de, ob: x.v.adj, bg: x.big * kk, wl: x.v.w + x.v.l ? x.v.w / (x.v.w + x.v.l) : null, rec: x.v.w + '-' + x.v.l, off: off ? off.place : null, n: x.v.n, games: M.TOTM[m].get(x.p) || 0, titles: x.r.titles, rank: x.elig ? ++pl : null }); }
+        Object.assign(x, { ovr: clamp(x.score * kk, 1, 99), sc: x.v.sc, de: x.v.de, blk: x.v.blk, ob: x.v.adj, bg: x.big * kk, wl: x.v.w + x.v.l ? x.v.w / (x.v.w + x.v.l) : null, rec: x.v.w + '-' + x.v.l, off: off ? off.place : null, n: x.v.n, games: M.TOTM[m].get(x.p) || 0, titles: x.r.titles, rank: x.elig ? ++pl : null }); }
       MROWS[m] = rows;
     }
     PRED = predict(M, ROWS, ALL, -Infinity);
@@ -456,7 +469,7 @@
   }
 
   // ---------- Page ----------
-  const COLS = [['rank', '#', 1], ['p', 'Driver', 0], ['ovr', 'OVR', 1], ['ranked', 'Ranked', 1], ['tour', 'Tournaments', 1], ['sc', 'Scoring', 1], ['de', 'Defense & Feeding', 1], ['ob', 'Opp. bonus', 1], ['bg', 'Vs top 30', 1], ['off', 'FRSim place', 1], ['days', 'Last played', 1], ['games', 'Ranked games', 1], ['tn', 'Tourn. games', 1]];
+  const COLS = [['rank', '#', 1], ['p', 'Driver', 0], ['ovr', 'OVR', 1], ['ranked', 'Ranked', 1], ['tour', 'Tournaments', 1], ['sc', 'Scoring', 1], ['de', 'Defense & Feeding', 1], ['blk', 'Blocks', 1], ['ob', 'Opp. bonus', 1], ['bg', 'Vs top 30', 1], ['off', 'FRSim place', 1], ['days', 'Last played', 1], ['games', 'Ranked games', 1], ['tn', 'Tourn. games', 1]];
   const lastCell = (r) => (r.days == null ? '<span class="dim">—</span>' : (r.days < 1 ? 'today' : Math.floor(r.days) + 'd ago') + (r.pen ? ' <span class="neg">−' + r.pen + '</span>' : ''));
   let sortK = 'ovr', sortD = -1, sel = null;
   const f0 = (v) => (v == null ? '<span class="dim">—</span>' : Math.round(v));
@@ -467,7 +480,7 @@
     return (v >= 0 ? '+' : '−') + a + ' <span class="dim">(opponents score ' + (pc != null ? pc + '%' : a) + (v >= 0 ? ' less' : ' more') + ' than normal)</span>'; };
   // Which tab the rankings show: 'all' (overall) or one mode, and the columns of a mode tab
   let view = 'all';
-  const COLSM = [['rank', '#', 1], ['p', 'Driver', 0], ['ovr', 'OVR', 1], ['sc', 'Scoring', 1], ['de', 'Defense & Feeding', 1], ['ob', 'Opp. bonus', 1], ['bg', 'Vs top 30', 1], ['wl', 'Record', 1], ['off', 'FRSim place', 1], ['days', 'Last played', 1], ['n', 'Matches counted', 1], ['games', 'Matches in mode', 1]];
+  const COLSM = [['rank', '#', 1], ['p', 'Driver', 0], ['ovr', 'OVR', 1], ['sc', 'Scoring', 1], ['de', 'Defense & Feeding', 1], ['blk', 'Blocks', 1], ['ob', 'Opp. bonus', 1], ['bg', 'Vs top 30', 1], ['wl', 'Record', 1], ['off', 'FRSim place', 1], ['days', 'Last played', 1], ['n', 'Matches counted', 1], ['games', 'Matches in mode', 1]];
   function table() {
     const q = document.getElementById('q').value.trim().toLowerCase(), few = document.getElementById('few').checked;
     const src = view === 'all' ? ROWS : (MROWS[view] || []), cols = view === 'all' ? COLS : COLSM;
@@ -477,13 +490,13 @@
     // Scoring and Defense & Feeding: each driver's place among ranked drivers (#1 = best) next to the number (one
     // decimal), and the cell shaded from green (best) to red (worst), so close numbers are easy to tell apart
     const placeOf = (k) => { const L2 = src.filter((r) => r.elig && r[k] != null).sort((a, b) => b[k] - a[k]); return new Map(L2.map((r, i) => [r.p, [i + 1, L2.length]])); };
-    const PS = placeOf('sc'), PD = placeOf('de');
+    const PS = placeOf('sc'), PD = placeOf('de'), PB = placeOf('blk');
     const statCell = (r, k, P) => { const v = r[k]; if (v == null) return '<td class="n"><span class="dim">—</span></td>'; const x = P.get(r.p); if (!x) return '<td class="n">' + v.toFixed(1) + '</td>';
       const hue = Math.round(120 * (1 - (x[0] - 1) / Math.max(1, x[1] - 1))); return '<td class="n" style="background:hsla(' + hue + ',65%,45%,.24)" title="#' + x[0] + ' of ' + x[1] + ' ranked drivers">' + v.toFixed(1) + ' <span class="dim">#' + x[0] + '</span></td>'; };
     const name = (r) => '<tr data-p="' + esc(r.p) + '"' + (r.p === sel ? ' class="sel"' : '') + '><td class="n">' + (r.rank ?? '<span class="dim">—</span>') + '</td><td>' + esc(r.p) + (r.titles ? ' <span class="dim" title="Tournament titles">🏆' + (r.titles > 1 ? r.titles : '') + '</span>' : '') + '</td>';
     // a mode tab's row
-    const rowMode = (r) => name(r) + '<td class="n ovr">' + f0(r.ovr) + '</td>' + statCell(r, 'sc', PS) + statCell(r, 'de', PD) + '<td class="n">' + sg(r.ob) + '</td><td class="n">' + sg(r.bg) + '</td><td class="n">' + r.rec + ' <span class="dim">' + (r.wl == null ? '' : Math.round(100 * r.wl) + '%') + '</span></td><td class="n">' + (r.off ? '#' + r.off : '<span class="dim">—</span>') + '</td><td class="n">' + lastCell(r) + '</td><td class="n">' + r.n + '</td><td class="n">' + r.games + '</td></tr>';
-    document.querySelector('#tbl tbody').innerHTML = view !== 'all' ? rows.map(rowMode).join('') : rows.map((r) => '<tr data-p="' + esc(r.p) + '"' + (r.p === sel ? ' class="sel"' : '') + '><td class="n">' + (r.rank ?? '<span class="dim">—</span>') + '</td><td>' + esc(r.p) + (r.titles ? ' <span class="dim" title="Tournament titles">🏆' + (r.titles > 1 ? r.titles : '') + '</span>' : '') + '</td><td class="n ovr">' + f0(r.ovr) + '</td><td class="n">' + f0(r.ranked) + '</td><td class="n">' + f0(r.tour) + '</td>' + statCell(r, 'sc', PS) + statCell(r, 'de', PD) + '<td class="n">' + sg(r.ob) + '</td><td class="n">' + sg(r.bg) + '</td><td class="n">' + (r.offLabel ? esc(r.offLabel) : '<span class="dim">—</span>') + '</td><td class="n">' + lastCell(r) + '</td><td class="n">' + r.games + (!r.elig ? ' <span class="dim" title="' + r.N + ' games played (ranked + tournament): under ' + W.ss + ', so not ranked">(' + r.N + ' played)</span>' : '') + '</td><td class="n">' + r.tn + '</td></tr>').join('');
+    const rowMode = (r) => name(r) + '<td class="n ovr">' + f0(r.ovr) + '</td>' + statCell(r, 'sc', PS) + statCell(r, 'de', PD) + statCell(r, 'blk', PB) + '<td class="n">' + sg(r.ob) + '</td><td class="n">' + sg(r.bg) + '</td><td class="n">' + r.rec + ' <span class="dim">' + (r.wl == null ? '' : Math.round(100 * r.wl) + '%') + '</span></td><td class="n">' + (r.off ? '#' + r.off : '<span class="dim">—</span>') + '</td><td class="n">' + lastCell(r) + '</td><td class="n">' + r.n + '</td><td class="n">' + r.games + '</td></tr>';
+    document.querySelector('#tbl tbody').innerHTML = view !== 'all' ? rows.map(rowMode).join('') : rows.map((r) => '<tr data-p="' + esc(r.p) + '"' + (r.p === sel ? ' class="sel"' : '') + '><td class="n">' + (r.rank ?? '<span class="dim">—</span>') + '</td><td>' + esc(r.p) + (r.titles ? ' <span class="dim" title="Tournament titles">🏆' + (r.titles > 1 ? r.titles : '') + '</span>' : '') + '</td><td class="n ovr">' + f0(r.ovr) + '</td><td class="n">' + f0(r.ranked) + '</td><td class="n">' + f0(r.tour) + '</td>' + statCell(r, 'sc', PS) + statCell(r, 'de', PD) + statCell(r, 'blk', PB) + '<td class="n">' + sg(r.ob) + '</td><td class="n">' + sg(r.bg) + '</td><td class="n">' + (r.offLabel ? esc(r.offLabel) : '<span class="dim">—</span>') + '</td><td class="n">' + lastCell(r) + '</td><td class="n">' + r.games + (!r.elig ? ' <span class="dim" title="' + r.N + ' games played (ranked + tournament): under ' + W.ss + ', so not ranked">(' + r.N + ' played)</span>' : '') + '</td><td class="n">' + r.tn + '</td></tr>').join('');
     document.getElementById('count').textContent = view === 'all'
       ? rows.length + ' drivers shown' + (few ? '' : ' (drivers with under ' + W.ss + ' games played are not ranked and hidden)') + ' · ' + ROWS.length + ' in the snapshot.'
       : rows.length + ' drivers shown in ' + view + (few ? '' : ' (a place needs ' + W.ss + '+ games played and 10+ ' + view + ' matches; the rest are hidden)') + ' · ranked ' + view + ' matches only, each driver\'s last ' + W.win + '.';
@@ -506,15 +519,16 @@
       + '<dt>Easy games <span class="dim">(90%+ expected, count very little)</span></dt><dd>' + easy.length + '</dd></dl>'
       + (upsets.length ? '<div><h3>Biggest wins</h3><dl class="kv">' + upsets.map((g) => '<dt>vs ' + esc(g.vs.join(', ')) + (g.with.length ? ' <span class="dim">with ' + esc(g.with.join(', ')) + '</span>' : '') + '</dt><dd>' + Math.round(g.ex * 100) + '% chance</dd>').join('') + '</dl></div>' : '') + '</div>';
     const modeCard = (m) => { const v = r.x.modes[m]; if (!v) return ''; const o = off[m];
-      const [ws, wd] = m === '1v1' ? [W.s1, W.d1] : [W.sT, W.dT], t3 = ws + wd || 1;
+      const [ws, wd] = m === '1v1' ? [W.s1, W.d1] : [W.sT, W.dT], wbk = m === '1v1' ? 0 : (W.bT || 0), t3 = ws + wd + wbk || 1;
       return '<div class="mode"><div class="t"><b>' + m + '</b><span class="muted">' + v.n + ' games · ' + v.w + '-' + v.l + '</span></div><div class="sk">' + f0(v.ovr) + '</div>'
         + (o ? '<p class="note">FRSim: <b>#' + o.place + '</b> · ' + esc(o.rank || '') + ' · ' + o.rating + ' · season ' + o.w + '-' + o.l + (o.d ? '-' + o.d : '') + '</p>' : '')
         + '<div class="parts">' + bar('Driver actions', v.act, null) + '</div><p class="note">Opponents & teammates: ' + sg(v.adj) + '</p>'
-        + '<div class="parts">' + bar('Scoring', v.sc, Math.round(100 * ws / t3)) + bar('Defense & Feeding', v.de, Math.round(100 * wd / t3)) + '</div>'
+        + '<div class="parts">' + bar('Scoring', v.sc, Math.round(100 * ws / t3)) + bar('Defense & Feeding', v.de, Math.round(100 * wd / t3)) + (wbk ? bar('Blocks', v.blk, Math.round(100 * wbk / t3)) : '') + '</div>'
         + (v.tr != null ? '<p class="note">Scoring = points ' + f0(v.scP) + ' and track record ' + f0(v.tr) + ' (track record is ' + W.tr + '% of it)</p>' : '')
         + (v.wfe ? '<p class="note">Defense & Feeding = points held down ' + f0(v.held) + ' and passes ' + f0(v.fe) + ' (passes are ' + Math.round(100 * v.wfe / (v.hw + v.wfe)) + '% of it)</p>' : '')
         + '<dl class="kv"><dt>Points / match</dt><dd>' + Math.round(v.raw) + ' <span class="dim">(' + Math.round(v.ptsA) + ' on an average robot against average defense)</span></dd>'
         + '<dt>Points held down / match</dt><dd>' + heldTxt(v.def, v.hb) + '</dd>'
+        + (v.rawBlk != null ? '<dt>Blocks / match</dt><dd>' + v.rawBlk.toFixed(1) + ' <span class="dim">(' + Math.round(100 * v.blkPct) + '% of 35 on average)</span></dd>' : '')
         + '<dt>Passes (fed) / match</dt><dd>' + (v.nf ? v.rawFed.toFixed(1) + ' <span class="dim">(' + v.nf + ' match' + (v.nf === 1 ? '' : 'es') + ')</span>' : '<span class="dim">none recorded yet</span>') + '</dd>'
         + (v.nf ? '<dt>Fuel launched / match</dt><dd>' + Math.round(v.launched) + '</dd>' : '')
         + '<dt>Shot accuracy</dt><dd>' + (v.acc == null ? '—' : Math.round(100 * v.acc) + '%') + '</dd>'        + '<dt>Robots used</dt><dd>' + (v.bots.length ? v.bots.map(([t, k2, qq]) => esc(t) + ' ×' + k2 + ' <span class="dim">(' + (qq >= 0 ? '+' : '') + Math.round(qq) + ')</span>').join(', ') : '—') + '</dd></dl></div>'; };
@@ -556,7 +570,7 @@
   // (optional) limits the check to some of the listed drivers, to test the result on the others. One try at a time with
   // a pause in between, so the page stays usable; progress is in window.LAB_FIT.
   const FIT_GRID = { s1: [20, 30, 45, 60, 80], d1: [20, 35, 55, 70, 90], sT: [20, 35, 50, 65, 80], dT: [20, 30, 50, 65, 80],
-    tr: [0, 25, 50, 75, 100], tg: [0, 1, 2], tt: [0, 1, 2], anK: [1, 3, 5, 10],
+    tr: [0, 25, 50, 75, 100], tg: [0, 1, 2], tt: [0, 1, 2], anK: [1, 3, 5, 10], bT: [0, 10, 20, 30, 45, 60], ip: [0.5, 1, 2],
     tourn: [0, 15, 30, 45, 60], ob: [0, 5, 10, 20, 30], big: [0, 5, 10, 15, 20, 30], m1: [10, 25, 40, 60], m2: [20, 40, 60], m3: [15, 35, 55], ic: [0, 3, 6, 10] };
   function listFit(only) { const L2 = ROWS.filter((r) => r.rank && EYEPOS.has(r.p) && (!only || only.has(r.p))); if (!L2.length) return null;
     let off = 0, w3 = 0; for (const r of L2) { const d = Math.abs(r.rank - EYEPOS.get(r.p)); off += d; if (d <= 3) w3++; } return { off: Math.round(100 * off / L2.length) / 100, within3: w3, n: L2.length }; }

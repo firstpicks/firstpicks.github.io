@@ -1,13 +1,16 @@
 /* Driver OVR shared by collection, rescoring and the site. */
 (() => {
-  const VERSION = 10;
+  // 11: seasons don't matter. One scoring pass over every game from any season; drivers from earlier seasons who are
+  // not on a top board now are scored too (carriedDrivers).
+  const VERSION = 11;
   const MODES = [['1v1', 'm1_'], ['2v2', 'm2_'], ['3v3', 'm3_']];
   const rankedModeWeights = { '1v1': 0.40, '2v2': 0.30, '3v3': 0.30 };
   const rankedWeight = 0.70;
   const RANKED_HALF_LIFE = 7;
   const TOURNAMENT_HALF_LIFE = 30;
   // Each driver's ranked OVR in a mode uses only their most recent games there (the owner's spec): 50 in 1v1, 70 in 2v2
-  // and 3v3. Older games still help rate the other drivers in them, with this driver's current values.
+  // and 3v3, counted back from now, from any season. Older games still help rate the other drivers in them, with this
+  // driver's current values.
   const RANKED_WINDOW = { '1v1': 50, '2v2': 70, '3v3': 70 };
   // The owner's spec: active contribution (scoring) and inactive contribution (what a driver does while their hub is
   // inactive: defense and feeding) weigh 50/50 in 1v1 and 60/40 in 2v2 and 3v3.
@@ -430,7 +433,7 @@
         };
         p[k + 'resultAdjustment'] = row?.adjustment ?? null;
         p[k + 'resultGames'] = row?.games ?? 0;
-        // When this mode's games were played on average (All Seasons weighs each season's score by its games and their age)
+        // When this mode's games were played on average
         p[k + 'gamesAt'] = row?.atN ? Math.round(row.atSum / row.atN) : null;
         p[k + 'oppExp'] = row?.expected ?? null;
         p[k + 'oppExpGames'] = row?.games ?? 0;
@@ -468,9 +471,37 @@
       ? round(bounded(neutral + 10 * (x - center) / spread * (games > 0 ? games / (games + 15) : 1))) : null;
   }
 
+  // Drivers from earlier seasons who are not in this collection (not on a top board now) are scored too, from their games
+  // in the game archive and the match feed. earlier: their saved rows, newest season first, under current names. Records
+  // start at 0 here; the site adds the saved seasons' records. FRSim resets ratings each season, so an earlier rating is
+  // put on this season's scale: drivers who played both seasons show how the two line up (same place in the spread).
+  function carriedDrivers(players, earlier) {
+    const now = new Map(players.map((p) => [key(p.player), p]));
+    const last = new Map();
+    for (const r of earlier || []) if (r && r.player && !last.has(key(r.player))) last.set(key(r.player), r);
+    const spread = (v) => { const c = mean(v); return [c, Math.sqrt(mean(v.map((x) => (x - c) ** 2)))]; };
+    const scale = Object.fromEntries(MODES.map(([, k]) => {
+      const pairs = [...last.values()].map((r) => [r[k + 'rating'], now.get(key(r.player))?.[k + 'rating']]).filter(([a, b]) => observed(a) && observed(b));
+      if (pairs.length < 10) return [k, (v) => v];
+      const [c1, s1] = spread(pairs.map((x) => x[0])), [c2, s2] = spread(pairs.map((x) => x[1]));
+      return [k, (v) => Math.round(c2 + (v - c1) * (s1 > 0 ? s2 / s1 : 1))];
+    }));
+    const out = [];
+    for (const r of last.values()) {
+      if (now.has(key(r.player))) continue;
+      const row = { player: r.player, was: r.was ?? null, region: r.region ?? null, lastPlayed: r.lastPlayed ?? null, carried: true };
+      for (const [, k] of MODES) {
+        row[k + 'rating'] = observed(r[k + 'rating']) ? scale[k](r[k + 'rating']) : null;
+        for (const f of ['wins', 'losses', 'draws', 'games']) row[k + f] = 0;
+      }
+      out.push(row);
+    }
+    return out;
+  }
+
   const api = { VERSION, MODES, rankedModeWeights, rankedWeight, RANKED_HALF_LIFE, TOURNAMENT_HALF_LIFE, RANKED_WINDOW, recentWindows,
     actionShares, inactiveSplit, actionWeights, observed, validScore, completeGame, archiveGame, feedGame, attachFeedStats, robotId, scoreRows, scoringModel,
-    feedingModel, rateMode, applyRanked,
+    feedingModel, rateMode, applyRanked, carriedDrivers,
     rankPositions, rankedOverall, overall, archivedScale, weighted, round, recency };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else globalThis.FP_OVR = api;

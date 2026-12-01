@@ -15,6 +15,13 @@ window.FP_SCORE_RANKED = function (names, PRall, PEall, boards, now = Date.now()
     SEA[n] = { start, base, history: rr.history || [], cur };
   }
   const inSeason = (n, at) => !SEA[n] || !SEA[n].start || !at || at >= SEA[n].start;
+  // Renamed drivers: games keep the name used at the time, so old names become the current one before scoring (e.g.
+  // Pongo -> Homeless_Gamer). Saved "was" lists come in as window.FP_ALIASES (old name -> current); profiles add new ones.
+  const ALIAS = new Map(Object.entries(window.FP_ALIASES || {}).map(([a, b]) => [a.toLowerCase(), b]));
+  for (const n of N0) for (const w of [].concat(PRall[n].was || [])) { const old = typeof w === 'string' ? w : w && w.name; if (old && old !== n) ALIAS.set(old.toLowerCase(), n); }
+  for (const n of N0) ALIAS.delete(n.toLowerCase());
+  const cur = (name) => { let x = name; for (let i = 0; i < 10 && x && ALIAS.has(String(x).toLowerCase()); i++) x = ALIAS.get(String(x).toLowerCase()); return x; };
+  const renamed = (list) => (list || []).map((x) => ({ ...x, name: cur(x.name) }));
   const boardPlace = {}; for (const [m] of MODES) (boards[m] || []).forEach((r) => { (boardPlace[r.player] = boardPlace[r.player] || {})[m] = r.place; });
 
   // Robot names
@@ -22,13 +29,14 @@ window.FP_SCORE_RANKED = function (names, PRall, PEall, boards, now = Date.now()
   for (const n of N0) { const s = PR[n].stats?.rebuilt || {}; for (const r of [...(s.robots || []), ...(s.bests || [])]) if (r.name) botNames[r.team] = r.name; }
   const bot = (t) => (t == null ? null : (botNames[t] ? t + ' ' + botNames[t] : String(t)));
 
-  // Pooled recent ranked games
+  // Pooled ranked games from every season: seasons don't matter, each driver's last 50 / 70 games count back from now
   const G = {}; for (const [m] of MODES) G[m] = new Map();
   const app = {}; const seen = new Set(); const mar = {}, mvp = {}; for (const [m] of MODES) { mar[m] = {}; mvp[m] = {}; }
   const addApp = (name, mode, game, team, won, margin, draw) => { if (!name || team == null) return; const k = game + '|' + name; if (seen.has(k)) return; seen.add(k); (app[name] = app[name] || []).push({ mode, team: String(team), won, draw, margin }); };
   const seenM = new Set(); const addM = (m, n, g, v) => { const k = m + g + n; if (seenM.has(k)) return; seenM.add(k); (mar[m][n] = mar[m][n] || []).push(v); };
-  for (const n of N0) for (const r of (PR[n].rebuiltRanked && PR[n].rebuiltRanked.recent) || []) {
-    if (r.forfeit || !r.game || !G[r.mode] || !inSeason(n, r.at) || !['win', 'loss', 'draw'].includes(r.outcome)) continue;
+  for (const n of N0) for (const r0 of (PR[n].rebuiltRanked && PR[n].rebuiltRanked.recent) || []) {
+    if (r0.forfeit || !r0.game || !G[r0.mode] || !['win', 'loss', 'draw'].includes(r0.outcome)) continue;
+    const r = { ...r0, mates: renamed(r0.mates), opponents: renamed(r0.opponents) };
     const [a, b] = r.score || [0, 0]; const w = r.outcome === 'win', d = r.outcome === 'draw'; const v = (a - b) / Math.max(1, a + b);
     addApp(n, r.mode, r.game, r.team, w, a - b, d); (r.mates || []).forEach((x) => addApp(x.name, r.mode, r.game, x.team, w, a - b, d)); (r.opponents || []).forEach((x) => addApp(x.name, r.mode, r.game, x.team, r.outcome === 'loss', b - a, d));
     addM(r.mode, n, r.game, v); (r.mates || []).forEach((x) => addM(r.mode, x.name, r.game, v)); (r.opponents || []).forEach((x) => addM(r.mode, x.name, r.game, -v));
@@ -39,21 +47,22 @@ window.FP_SCORE_RANKED = function (names, PRall, PEall, boards, now = Date.now()
     const prior = G[r.mode].get(r.game);
     if (window.FP_OVR.completeGame(game, Number(r.mode[0])) && (!prior || (!prior.score && game.score))) G[r.mode].set(r.game, game);
   }
-  // The rest of this season's games from the permanent game archive (build/archive/ranked): profiles only show each
+  // Every other game in the permanent game archive (build/archive/ranked), from any season: profiles only show each
   // driver's last 30, so without it scoring would see about a day of games.
-  const seasonStart = window.FP_SEASON_START ? Date.parse(window.FP_SEASON_START + 'T00:00:00Z') : 0;
-  for (const r of archive || []) {
+  for (const r0 of archive || []) {
+    const r = Array.isArray(r0?.a) && Array.isArray(r0?.b) ? { ...r0, a: r0.a.map(cur), b: r0.b.map(cur) } : r0;
     const game = window.FP_OVR.archiveGame(r);
-    if (game && G[game.mode] && !G[game.mode].has(game.id) && game.at >= seasonStart) G[game.mode].set(game.id, game);
+    if (game && G[game.mode] && !G[game.mode].has(game.id)) G[game.mode].set(game.id, game);
   }
 
   // FRSim's official match feed (build/feed): each driver's points, blocks, passing and robot are added to the games above
   // when the lineups and score match, and ranked feed matches not seen yet become games of their own.
-  for (const f of feed || []) {
-    if (!G[f.m]) continue;
+  for (const f0 of feed || []) {
+    if (!G[f0.m]) continue;
+    const f = Array.isArray(f0.d) ? { ...f0, d: f0.d.map((x) => [cur(x[0]), ...x.slice(1)]) } : f0;
     const have = G[f.m].get(f.id);
     if (have) window.FP_OVR.attachFeedStats(have, f);
-    else if (f.k === 'ranked' && f.at >= seasonStart) { const g = window.FP_OVR.feedGame(f); if (g) G[f.m].set(g.id, g); }
+    else if (f.k === 'ranked') { const g = window.FP_OVR.feedGame(f); if (g) G[f.m].set(g.id, g); }
   }
 
   const games = Object.values(G).flatMap((g) => [...g.values()]);

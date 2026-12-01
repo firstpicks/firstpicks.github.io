@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>First Pick Lab · new OVR test</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="wrap">
+  <header class="hero">
+    <div class="eyebrow"><span class="badge">Lab</span> Test version of First Pick · one snapshot · <span id="taken"></span></div>
+    <h1>First Pick Lab</h1>
+    <p class="muted">The leaderboard from the <b>FIRST picks</b> doc: what drivers actually do in a match (scoring, defense, feeding), adjusted for how good their opponents and teammates were, then ranked 70% and tournaments 30% like the doc. Change any weight below and every rating updates right away.</p>
+  </header>
+
+  <section>
+    <h2>Weights</h2>
+    <div class="grid2">
+      <div class="card">
+        <h3>Driver actions</h3>
+        <table class="wt">
+          <thead><tr><th></th><th class="n">1v1</th><th class="n">2v2 / 3v3</th></tr></thead>
+          <tbody>
+            <tr><td>Scoring</td><td class="n"><input type="number" min="0" max="100" data-w="s1"></td><td class="n"><input type="number" min="0" max="100" data-w="sT"></td></tr>
+            <tr><td>Defense &amp; Feeding <span class="dim">(points held down + passes)</span></td><td class="n"><input type="number" min="0" max="100" data-w="d1"></td><td class="n"><input type="number" min="0" max="100" data-w="dT"></td></tr>
+          </tbody>
+        </table>
+        <p class="note"><span class="warn">Defense and Feeding are one stat.</span> FRSim's API only started recording each driver's passes (fed) with its Nov 30 update, so the doc's 35% defense + 20% feeding (30% + 20% in 2v2 and 3v3) are counted together. A driver's passes count as part of it as they build up matches with passes recorded; with none recorded, it's points held down only.</p>
+      </div>
+      <div class="card">
+        <h3>How OVR adds up</h3>
+        <table class="wt">
+          <tbody>
+            <tr><td>Track record inside Scoring <span class="dim">(Season 1 OVR, ranked games played, tournament titles)</span></td><td class="n"><input type="number" min="0" max="100" data-w="tr"> %</td></tr>
+            <tr><td>Ranked</td><td class="n"><input type="number" min="0" max="100" data-w="ranked"> %</td></tr>
+            <tr><td>Tournaments</td><td class="n"><input type="number" min="0" max="100" data-w="tourn"> %</td></tr>
+            <tr><td>Opponents & teammates <span class="dim">(reward or penalty on top of driver actions)</span></td><td class="n">± <input type="number" min="0" max="40" data-w="ob"> max</td></tr>
+            <tr><td>Wins against the top 30 <span class="dim">(reward or penalty on top: every game against a side with a top-30 driver)</span></td><td class="n">± <input type="number" min="0" max="60" data-w="big"> max</td></tr>
+            <tr><td>Matches counted <span class="dim">(each driver's newest, per mode)</span></td><td class="n"><input type="number" min="1" max="500" data-w="win"></td></tr>
+            <tr><td>Games played to be ranked <span class="dim">(ranked + tournament)</span></td><td class="n"><input type="number" min="1" max="1000" data-w="ss"> games</td></tr>
+            <tr><td>Not playing: free days</td><td class="n"><input type="number" min="0" max="60" data-w="ig"> days</td></tr>
+            <tr><td>Not playing: OVR off per extra day</td><td class="n"><input type="number" min="0" max="20" step="0.5" data-w="ip"></td></tr>
+            <tr><td>Not playing: most OVR off</td><td class="n"><input type="number" min="0" max="60" data-w="ic"></td></tr>
+          </tbody>
+        </table>
+        <table class="wt">
+          <thead><tr><th>Ranked modes</th><th class="n">1v1</th><th class="n">2v2</th><th class="n">3v3</th></tr></thead>
+          <tbody><tr><td>Share</td><td class="n"><input type="number" min="0" max="100" data-w="m1"></td><td class="n"><input type="number" min="0" max="100" data-w="m2"></td><td class="n"><input type="number" min="0" max="100" data-w="m3"></td></tr></tbody>
+        </table>
+        <div class="tools"><span class="note">Weights don't have to add up to 100; each group is scaled to 100%.</span><button class="btn" id="reset">Back to the doc's weights</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="detail" hidden></section>
+
+  <section>
+    <h2>Rankings</h2>
+    <div class="tabs" role="tablist" id="views">
+      <button class="btn tab" role="tab" data-view="all" aria-selected="true">Overall</button>
+      <button class="btn tab" role="tab" data-view="1v1" aria-selected="false">1v1</button>
+      <button class="btn tab" role="tab" data-view="2v2" aria-selected="false">2v2</button>
+      <button class="btn tab" role="tab" data-view="3v3" aria-selected="false">3v3</button>
+    </div>
+    <div class="tools">
+      <input type="search" id="q" placeholder="Find a driver" aria-label="Find a driver">
+      <label><input type="checkbox" id="few"> Show drivers under 100 games played (not ranked)</label>
+    </div>
+    <div class="tbl-wrap"><table id="tbl"><thead></thead><tbody></tbody></table></div>
+    <p class="note" id="count"></p>
+    <p class="note">Scoring and Defense &amp; Feeding show each driver's place among ranked drivers next to the number (#1 = best), and the cell is shaded from green (best) to red (worst), so close numbers are easy to tell apart.</p>
+    <p class="note">The 1v1, 2v2 and 3v3 tabs rank each mode on its own, the same way as Overall but with that mode's ranked matches only: the mode's Scoring and Defense &amp; Feeding, the opponents &amp; teammates bonus, wins against that mode's top 30, and days since that driver last played that mode. That mode's #1 is 99. A place there needs 100+ games played and 10+ matches in that mode. Tournaments count in Overall only, since tournament teams mix sizes.</p>
+  </section>
+
+  <section>
+    <h2>Robot strength</h2>
+    <div class="card">
+      <p class="note">First number: how many points a robot scores per match compared with the average robot in that mode. Second: how many points it holds the other side down, so how hard it is to score against. Both are worked out from every game with drivers' skill taken out, so a great driver who always picks one robot doesn't make it look better. Drivers' scoring and defense are judged against these, so picking a weaker robot doesn't hurt your rating. Robots with at least 15 uses.</p>
+      <div class="modes" id="robots"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Does it predict winners?</h2>
+    <div class="card"><div class="stat" id="pred"></div>
+      <p class="note">The first number is the honest one: the Lab rebuilds itself from older matches only, then picks the winners of the last 48 hours of ranked matches it never saw. The second is checked on the same matches it was built from, so it runs a bit high.</p></div>
+  </section>
+
+  <section>
+    <h2>How it works</h2>
+    <div class="card"><ul class="how" id="how">
+      <li><b>Robots are taken into account.</b> Some robots score more than others (in 1v1, 254 scores about 100 more a match than 2910), so scoring is judged against what each driver's robot normally scores: points "on an average robot". Defense too: a robot that's hard to score against doesn't make its driver look like a better defender.</li>
+      <li><b>Real numbers for every match:</b> FRSim's official API (Nov 30 update) has every ranked match since mid-November with each side's final score and each driver's own points, shots and fouls, and since Nov 30 their passes.</li>
+      <li><b>Only recent matches count:</b> for each driver, just their <b>last 50 matches in 1v1</b>, their last 50 in 2v2 and their last 50 in 3v3 (scoring, defense, feeding and results). Older matches are ignored, so ratings show how good someone is now.</li>
+      <li><b>Not playing costs OVR,</b> on each driver's own clock: the first 3 days without a ranked match are free, then every extra day takes 1 OVR off, stacking up to 10 off. It stays at 10 off until they play again, and the moment they play a ranked match it's gone. The "Last played" column shows it.</li>
+      <li><b>Everything is out of 99, like Madden.</b> In each mode the best driver at a stat (10+ matches) gets 99 and everyone else is compared with them. OVR works the same way: the <b>#1 driver is 99</b> and everyone else is a share of their score.</li>
+      <li><b>Scoring</b> is 25% points and 75% track record. <b>Points</b> are a driver's own points per match, judged against what their robot normally scores and how good the defenders they faced were: points a tough defender held you to are given back, so playing the best doesn't drag you down and easy opponents don't lift you. The best scorer in each mode gets 99 and everyone else is a share of them.</li>
+      <li><b>Track record</b> is the data that backs up the eye-test list best: First Pick's <b>Season 1 OVR</b> (60%), <b>ranked games played</b> (20%) and <b>tournament titles</b> (20%), each out of 99 (the best ranked driver = 99). A driver with no Season 1 record counts as a bit below the Season 1 average. It was found by trying every stat we have (this season's matches, FRSim's boards, First Pick's Season 1 and 2 stats, tournament records) with the list switched off, tuning on half the list and checking on the other half 30 times. Listed drivers it never saw landed 5.7 places from their spot on average instead of 10.5. It only goes into Scoring; Defense &amp; Feeding is untouched.</li>
+      <li><b>Defense &amp; Feeding</b> is mostly <b>points held down</b>: how many fewer points your opponents score against you than they normally do, with their skill and their robots taken into account. FRSim doesn't record "points prevented", so it's worked out from every match at once; in 2v2 and 3v3 each driver gets their own share. Rated like Madden rates a 40-yard dash: the <b>best defender in each mode gets 99</b> and everyone else is compared with them, about 1 point lower for every 1% of an opponent's normal points they take away less than the best. Blocks aren't used anywhere.</li>
+      <li><b>Passes count inside Defense &amp; Feeding.</b> Passes per match (FRSim's "fed") only exist from Nov 30 on, so they share a stat with defense. A driver's passes count as part of it as their matches with passes build up, up to the doc's feeding share (20 of 55 in 1v1, 20 of 50 in 2v2 and 3v3); with none recorded, it's points held down only.</li>
+      <li>Drivers with only a few matches are pulled toward the normal level for that stat, so two lucky games can't make anyone the best.</li>
+      <li>A match where someone left early still counts for wins and losses, but not for anyone's scoring, defense or passes.</li>
+      <li><b>Opponents & teammates</b> (the doc): every match compares your side's OVR with the other side's. In 1v1, beat a higher-OVR opponent and you're rewarded more; lose to a lower-OVR one and it costs more. In 2v2 and 3v3 your teammates' OVR counts too, so a win with weak teammates over a strong team is worth the most. It's a reward or penalty of up to ±10 OVR on top of driver actions, not a separate part of the score.</li>
+      <li><b>Wins against the top 30 count extra</b> (the doc's "beat a higher OVR and you're rewarded more", aimed at the best players): every game against a side with one of the Lab's top 30 drivers on it, in every mode and in tournaments. A win counts more the stronger that side is and the weaker your teammates were; a loss costs more the weaker that side is. Top drivers are judged as top-30 players, so their record against each other counts in full; a lower driver who loses to the top 30 loses very little. Up to ±10 OVR.</li>
+      <li><b>Sliding scale:</b> the worse the opponents, the less a game means. Games you were up to 80% expected to win count fully; past that they count less and less, down to almost nothing at 95%+. So farming much weaker players can't push anyone up the board.</li>
+      <li><b>Tournaments</b> use every official FRSim tournament and division: each driver's points per match compared with the rest of that event, points held down worked out the same way as ranked, and every qualification and playoff result.</li>
+      <li><b>Each mode's OVR, exactly like the doc</b> = driver actions only: Scoring 45% and Defense &amp; Feeding 55% in 1v1 (the doc's 35% defense + 20% feeding), and 50% / 50% in 2v2 and 3v3 (30% + 20%), then the opponent and teammate reward or penalty on top. <b>Ranked</b> mixes the modes (1v1 25%, 2v2 40%, 3v3 35%). <b>Tournaments</b> are built the same way from event points and points held down.</li>
+      <li><b>OVR</b> = ranked 70% + tournaments 30%, like the doc. Tournaments get their full 30% from 25 tournament games and less before that (the rest stays with ranked), so playing one tournament never hurts more than playing none; a driver with no tournaments is rated on ranked only.</li>
+      <li><b>FRSim place</b> is each driver's best spot on FRSim's official top-100 boards, straight from FRSim's public API, so you can compare the Lab with the game.</li>
+      <li><b>100 games played to be ranked:</b> anyone with fewer than 100 games played (ranked matches here plus tournament games) is not considered at all: no place on the board, and they never set the "99" for a stat or for OVR. Their matches still count as opponents for everyone else. Tick "Show drivers under 100 games played" to see them without a place.</li>
+      <li><b>Renamed drivers</b> are merged with First Pick's rename list, since FRSim's match records keep the name a driver had at the time. For example AidoPotatoe is Burgers, Pongo and Homeless_Gamer are now DonBongo, and Johan is now Frie.</li>
+      <li><b>Which games count as ranked:</b> since about 02:00 UTC on Dec 1 (FRSim's v50.2 update), FRSim labels every ranked match, and rooms show up as rooms. Before that, FRSim's match history only has ranked games, so every full 1v1, 2v2 and 3v3 game counts. Checked against FRSim's own season records for the top players, that matches their game counts closely.</li>
+    </ul></div>
+  </section>
+</main>
+<script>
+  // Load the snapshot (plain data in data.json; older snapshots used data.js), then the Lab itself
+  (function () {
+    var add = function (src) { var s = document.createElement('script'); s.src = src; document.body.appendChild(s); return s; };
+    // First Pick's saved Season 1 player stats and tournament records (for Scoring's track record); optional
+    var fp = function (u) { return fetch(u, { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); };
+    var extra = Promise.all([fp('../build/seasons/1/players.json'), fp('../build/seasons/1/tournament.json')])
+      .then(function (x) { window.LAB_FP = { s1: x[0], tourn: x[1] }; });
+    fetch('data.json', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) { window.LAB = d.lab; window.LAB_MATCHES = d.matches; window.LAB_ALIASES = d.aliases; return extra; })
+      .then(function () { add('lab.js'); })
+      .catch(function () { extra.then(function () { add('data.js').onload = function () { add('lab.js'); }; }); });
+  })();
+</script>
+</body>
+</html>

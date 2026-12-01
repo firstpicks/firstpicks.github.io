@@ -17,11 +17,13 @@
   // counts for the drivers on it
   // ob: the most OVR the opponent and teammate reward or penalty can add or take away
   // big: the most OVR that wins and losses against the Lab's top 30 can add or take away
-  // d1 / dT: Defense & Feeding, the doc's defense + feeding shares (35 + 20 in 1v1, 30 + 20 in 2v2 and 3v3)
-  // tr: how much of Scoring is the track record (Season 1 OVR, ranked games played, tournament titles)
-  const DEF = { s1: 45, d1: 55, sT: 50, dT: 50, tr: 75, ranked: 70, tourn: 30, ob: 10, big: 10, m1: 25, m2: 40, m3: 35, win: 50, ig: 3, ip: 1, ic: 10, ss: 100, eye: 0 };   // (eye: the list is taken out, 0)
+  // s1 / d1 (1v1) and sT / dT (2v2, 3v3): Scoring vs Defense & Feeding. Re-tuned on the full Dec 1 data against the
+  // eye-test list (with the list itself switched off, and checked on list drivers the tuning didn't see): 80 / 20.
+  // tr: how much of Scoring is the track record; t1 / tg / tt: its parts (Season 1 OVR 3, ranked games 2, titles 1)
+  // anK: the Defense 99 is set by the anK-th best defender (so one extreme number can't squash everyone)
+  const DEF = { s1: 80, d1: 20, sT: 80, dT: 20, tr: 75, t1: 3, tg: 2, tt: 1, anK: 3, ranked: 70, tourn: 30, ob: 10, big: 10, m1: 25, m2: 40, m3: 35, win: 50, ig: 3, ip: 1, ic: 10, ss: 100, eye: 0 };   // (eye: the list is taken out, 0)
   // (saved weights key: a new name whenever the defaults change, so old saved settings don't hide the new defaults)
-  const WKEY = 'labW17';
+  const WKEY = 'labW18';
   let W = Object.assign({}, DEF, JSON.parse(localStorage.getItem(WKEY) || '{}'));
   // The eye test: David and Chromey's "actual good ranking overall" from the FIRST picks doc (Dec 1), best first.
   // (Pongo = Homeless_Gamer, Lifesense = Larpsense12 in FRSim's names.)
@@ -58,8 +60,10 @@
     const dd = x.d.map((d) => { const c = d.slice(); c[0] = nm(c[0]); return c; });
     const red = dd.filter((d) => d[1] === 'r'), blue = dd.filter((d) => d[1] === 'b'); if (red.length !== k || blue.length !== k) continue;
     const yA = num(x.r) ?? red.reduce((s, d) => s + (d[3] || 0), 0), yB = num(x.b) ?? blue.reduce((s, d) => s + (d[3] || 0), 0);
+    // dead: one side scored almost nothing (under 100 points a driver), so someone wasn't really playing (AFK or gone
+    // without being marked as leaving). Like a game with a leaver: the result counts, the stats don't.
     ALL.push({ id: x.id, at: x.at, m: x.m, A: red.map((d) => d[0]), B: blue.map((d) => d[0]), yA, yB, r: yA > yB ? 1 : yA < yB ? 0 : 0.5,
-      TA: red.map((d) => (d[2] == null ? null : String(d[2]))), TB: blue.map((d) => (d[2] == null ? null : String(d[2]))), left: dd.some((d) => d[11]), d: dd });
+      TA: red.map((d) => (d[2] == null ? null : String(d[2]))), TB: blue.map((d) => (d[2] == null ? null : String(d[2]))), left: dd.some((d) => d[11]), dead: Math.min(yA, yB) < 100 * k, d: dd });
   }
   const FEDN = ALL.filter((g) => g.d.some((d) => d[7] != null)).length;
   // Drivers listed: the official boards, every tournament driver, and anyone with 15+ ranked matches here
@@ -120,7 +124,7 @@
       if (!(g.at < cutoff)) continue;
       const set = S.WIN.get(g); if (!set || !set.size) continue;   // nobody's newest matches
       S.RG[g.m].push(g);
-      if (g.left) continue;   // someone left mid-match: the result counts, the stats don't
+      if (g.left || g.dead) continue;   // someone left or wasn't really playing: the result counts, the stats don't
       for (const d of g.d) { if (!set.has(d[0])) continue;
         const s = S.SB[g.m].get(d[0]) || { n: 0, pts: 0, made: 0, shots: 0, nf: 0, fed: 0, launched: 0, games: [] };
         s.n++; s.pts += d[3] || 0; s.made += d[4] || 0; s.shots += d[5] || 0; if (d[7] != null) { s.nf++; s.fed += d[7]; s.launched += d[8] || 0; }
@@ -130,7 +134,7 @@
     // Robots and points held down (see fitHeld), per mode. Matches where someone left early are skipped here.
     S.FIT = {};
     for (const m of MODES) {
-      const games = S.RG[m].filter((g) => !g.left), mean = avg(games.flatMap((g) => [g.yA, g.yB])), eqs = [];
+      const games = S.RG[m].filter((g) => !g.left && !g.dead), mean = avg(games.flatMap((g) => [g.yA, g.yB])), eqs = [];
       for (const g of games) { const set = S.WIN.get(g), use = (p) => set.has(p);
         eqs.push({ y: g.yA, base: mean, plus: g.A, pr: g.TA, minus: g.B, mr: g.TB, use }, { y: g.yB, base: mean, plus: g.B, pr: g.TB, minus: g.A, mr: g.TA, use }); }
       S.FIT[m] = fitHeld(eqs); S.FIT[m].base = mean / K[m];   // base: the points one driver normally scores here
@@ -240,7 +244,7 @@
     const per = new Map(); const get = (p) => { if (!per.has(p)) per.set(p, { modes: {} }); return per.get(p); };
     FEEDINFO = {};
     // Scoring's track record: the data that backs up the eye-test list best on list drivers it wasn't tuned on (and
-    // leaves Defense & Feeding alone). First Pick's Season 1 OVR 60%, ranked games played 20%, tournament titles 20%,
+    // leaves Defense & Feeding alone). First Pick's Season 1 OVR 50%, ranked games played 33%, tournament titles 17%,
     // each out of 99 (the best ranked driver = 99). A driver with no Season 1 record counts as one standard deviation
     // below the Season 1 average. Scoring = points (W.tr% less) + track record (W.tr%).
     const TR = new Map();
@@ -248,7 +252,8 @@
       const el = [...M.ELIG], s1v = el.map((p) => FP_S1.get(p)).filter((v) => v != null), mu = avg(s1v), imp = Math.max(0, mu - Math.sqrt(avg(s1v.map((x) => (x - mu) ** 2))));
       const s1 = (p) => (FP_S1.has(p) ? FP_S1.get(p) : imp), top = (f) => Math.max(0, ...el.map(f)) || 1;
       const tS = top(s1), tG = top((p) => M.TOT.get(p) || 0), tT = top((p) => FP_TITLES.get(p) || 0);
-      for (const p of LISTED) TR.set(p, { v: (3 * 99 * s1(p) / tS + 99 * (M.TOT.get(p) || 0) / tG + 99 * (FP_TITLES.get(p) || 0) / tT) / 5, s1: FP_S1.get(p), titles: FP_TITLES.get(p) || 0 });
+      const a1 = W.t1 ?? 3, aG = W.tg ?? 2, aT = W.tt ?? 1, aS = (a1 + aG + aT) || 1;   // (the 50 / 33 / 17 split)
+      for (const p of LISTED) TR.set(p, { v: (a1 * 99 * s1(p) / tS + aG * 99 * (M.TOT.get(p) || 0) / tG + aT * 99 * (FP_TITLES.get(p) || 0) / tT) / aS, s1: FP_S1.get(p), titles: FP_TITLES.get(p) || 0 });
     }
     const trOf = (p) => (TR.has(p) ? TR.get(p).v : null);
     for (const m of MODES) {
@@ -281,7 +286,7 @@
       }
       // (the 99 for each stat comes from ranked drivers only: 100+ games played and 10+ matches in this mode)
       const pool = [...V].filter(([p, v]) => M.ELIG.has(p) && v.n >= 10).map(([, v]) => v), pl = pool.length ? pool : [...V.values()];
-      const topS2 = Math.max(...pl.map((v) => v.ptsS2)), topD = Math.max(...pl.map((v) => v.def));
+      const topS2 = Math.max(...pl.map((v) => v.ptsS2)), topD = (W.anK > 1 ? pl.filter((v) => v.n >= (W.anN || 10)).map((v) => v.def).sort((a, b) => b - a)[W.anK - 1] : null) ?? Math.max(...pl.map((v) => v.def));
       // Scoring: points per match with robots and the defense faced taken into account, as a share of the best
       // (tested against plain points, "points added" by the whole side, and shot accuracy: this one matched the eye-test
       // list best and picked winners best)
@@ -551,6 +556,7 @@
   // (optional) limits the check to some of the listed drivers, to test the result on the others. One try at a time with
   // a pause in between, so the page stays usable; progress is in window.LAB_FIT.
   const FIT_GRID = { s1: [20, 30, 45, 60, 80], d1: [20, 35, 55, 70, 90], sT: [20, 35, 50, 65, 80], dT: [20, 30, 50, 65, 80],
+    tr: [0, 25, 50, 75, 100], tg: [0, 1, 2], tt: [0, 1, 2], anK: [1, 3, 5, 10],
     tourn: [0, 15, 30, 45, 60], ob: [0, 5, 10, 20, 30], big: [0, 5, 10, 15, 20, 30], m1: [10, 25, 40, 60], m2: [20, 40, 60], m3: [15, 35, 55], ic: [0, 3, 6, 10] };
   function listFit(only) { const L2 = ROWS.filter((r) => r.rank && EYEPOS.has(r.p) && (!only || only.has(r.p))); if (!L2.length) return null;
     let off = 0, w3 = 0; for (const r of L2) { const d = Math.abs(r.rank - EYEPOS.get(r.p)); off += d; if (d <= 3) w3++; } return { off: Math.round(100 * off / L2.length) / 100, within3: w3, n: L2.length }; }

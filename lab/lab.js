@@ -14,8 +14,8 @@
    Only Season 2 ranked matches count (each driver's newest 50 per mode, or all of them if fewer), and points held down
    count more against better players (dw).
    No Season 1 data at all (tournaments are the only older data). Plus two bonuses: win rate (last 50 Season 2 matches in
-   each mode) and in-game rank (current FRSim ratings, the Season 2 data that lines up best with the eye-test list). The
-   list itself doesn't count anywhere. */
+   each mode) and in-game rank (current FRSim rating in the driver's best mode, the Season 2 data that lines up best with
+   the eye-test list). The list itself doesn't count anywhere. */
 (function () {
   const L = window.LAB || { boards: {}, events: [] }, MATCHES = window.LAB_MATCHES || [];
   // win: matches counted per mode for each driver (their newest); ig/ip/ic: inactivity grace days, OVR off per extra day, max
@@ -30,11 +30,11 @@
   // the top 16%) counts dw times as much, two steps (top 2%) dw x dw; weaker players the other way (1 = all the same)
   // tr: how much of Scoring is the track record; tg / tt: its parts (Season 2 ranked games played, tournament titles)
   // wr: win rate bonus, OVR for every 10% a driver's win rate (last 50 matches in each mode) is above 50% (or below)
-  // gr: in-game rank bonus, the most OVR a driver's current FRSim ratings can add (#1's rating in every mode = all of it)
+  // gr: in-game rank bonus, the most OVR a driver's current FRSim rating in their best mode can add (#1's rating = all of it)
   // anK: the 99 for points held down and for blocks is set by the anK-th best (so one extreme number can't squash everyone)
   const DEF = { s1: 50, d1: 50, sT: 60, dT: 40, bT: 30, fd: 0, dw: 2, tr: 25, tg: 2, tt: 1, wr: 0.5, gr: 20, anK: 3, ranked: 70, tourn: 30, ob: 10, big: 10, m1: 25, m2: 40, m3: 35, win: 50, ig: 3, ip: 1, ic: 30, ss: 100, eye: 0 };   // (eye: the list is taken out, 0)
   // (saved weights key: a new name whenever the defaults change, so old saved settings don't hide the new defaults)
-  const WKEY = 'labW24';
+  const WKEY = 'labW25';
   let W = Object.assign({}, DEF, JSON.parse(localStorage.getItem(WKEY) || '{}'));
   // The eye test: David and Chromey's "actual good ranking overall" from the FIRST picks doc (Dec 1), best first.
   // (Pongo = Homeless_Gamer, Lifesense = Larpsense12 in FRSim's names.)
@@ -433,10 +433,9 @@
       for (const r of ROWS) { r.big = bonus.get(r.p) || 0; r.raw += r.big; }
     }
     // Two more bonuses: win rate over every mode's matches that count (against 50%), and the in-game rank bonus: the
-    // driver's current FRSim rating in each mode (see GRN), mixed like the modes (1v1 25%, 2v2 40%, 3v3 35%), worth up
-    // to `gr` OVR (#1's rating in every mode).
-    const MWg = { '1v1': W.m1, '2v2': W.m2, '3v3': W.m3 }, mwS = (W.m1 + W.m2 + W.m3) || 1;
-    for (const r of ROWS) { r.wrb = r.wrS == null ? 0 : wrBonus(r.wrS); r.grv = MODES.reduce((s, m) => s + (MWg[m] || 0) * (GRN[m].get(r.p) || 0), 0) / mwS; r.grb = (W.gr || 0) * r.grv; r.raw += r.wrb + r.grb; }
+    // driver's current FRSim rating in their best mode (see GRN), worth up to `gr` OVR (#1's rating in some mode). Best
+    // mode rather than a mix, so a 1v1 specialist's 1v1 rank counts as much as a team player's 2v2 or 3v3 rank.
+    for (const r of ROWS) { r.wrb = r.wrS == null ? 0 : wrBonus(r.wrS); r.grv = Math.max(0, ...MODES.map((m) => GRN[m].get(r.p) || 0)); r.grb = (W.gr || 0) * r.grv; r.raw += r.wrb + r.grb; }
     // OVR out of 99 like every stat: the #1 ranked driver is 99 and everyone else is a share of their score.
     // Ranked and Tournaments use the same scale so they line up with OVR.
     const scaleOf = (key) => { const L2 = ROWS.filter((r) => r.elig).sort((a, b) => b[key] - a[key]); return 99 / ((L2[0] || { [key]: 99 })[key] || 99); };

@@ -11,6 +11,8 @@
      - Opponent OVR in 1v1 (beat a higher OVR = reward more, lose to a lower one = cost more); opponent AND teammate OVR
        in 2v2 and 3v3, same logic.
      - Ranked 70%, tournaments 30%.
+   Only Season 2 ranked matches count (each driver's newest 50 per mode, or all of them if fewer), and points held down
+   count more against better players (dw).
    Plus two bonuses that back up the eye-test list on list drivers they weren't tuned on, and pick more winners: win rate
    (last 50 matches in each mode) and the best Season 1 rating. The list itself doesn't count anywhere. */
 (function () {
@@ -23,13 +25,15 @@
   // s1 / d1 (1v1) and sT / dT (2v2, 3v3): Scoring vs Defense: 50 / 50 in 1v1, 60 / 40 in 2v2 and 3v3.
   // bT: in 2v2 and 3v3 only, the share of Defense that is blocks (the rest is points held down)
   // fd: passes in Defense (1 = on, 0 = left out)
+  // dw: points held down count more against better players: a game against a player one step better than average (about
+  // the top 16%) counts dw times as much, two steps (top 2%) dw x dw; weaker players the other way (1 = all the same)
   // tr: how much of Scoring is the track record; t1 / tg / tt: its parts (Season 1 OVR 3, ranked games 2, titles 1)
   // wr: win rate bonus, OVR for every 10% a driver's win rate (last 50 matches in each mode) is above 50% (or below)
   // tb: Season 1 rating bonus, OVR for every 100 points a driver's best Season 1 rating is above the ranked average
   // anK: the 99 for points held down and for blocks is set by the anK-th best (so one extreme number can't squash everyone)
-  const DEF = { s1: 50, d1: 50, sT: 60, dT: 40, bT: 30, fd: 0, tr: 75, t1: 3, tb: 1, tg: 2, tt: 1, wr: 0.5, anK: 3, ranked: 70, tourn: 30, ob: 10, big: 10, m1: 25, m2: 40, m3: 35, win: 50, ig: 3, ip: 1, ic: 30, ss: 100, eye: 0 };   // (eye: the list is taken out, 0)
+  const DEF = { s1: 50, d1: 50, sT: 60, dT: 40, bT: 30, fd: 0, dw: 2, tr: 75, t1: 3, tb: 1, tg: 2, tt: 1, wr: 0.5, anK: 3, ranked: 70, tourn: 30, ob: 10, big: 10, m1: 25, m2: 40, m3: 35, win: 50, ig: 3, ip: 1, ic: 30, ss: 100, eye: 0 };   // (eye: the list is taken out, 0)
   // (saved weights key: a new name whenever the defaults change, so old saved settings don't hide the new defaults)
-  const WKEY = 'labW22';
+  const WKEY = 'labW23';
   let W = Object.assign({}, DEF, JSON.parse(localStorage.getItem(WKEY) || '{}'));
   // The eye test: David and Chromey's "actual good ranking overall" from the FIRST picks doc (Dec 1), best first.
   // (Pongo = Homeless_Gamer, Lifesense = Larpsense12 in FRSim's names.)
@@ -49,6 +53,8 @@
   const AL = Object.assign({}, window.LAB_ALIASES || L.aliases || {}); for (const k of Object.keys(AL)) { let v = AL[k], g = 0; while (AL[v] && g++ < 10) v = AL[v]; AL[k] = v; }
   const nm = (n) => AL[n] || n;
 
+  // When FRSim's Season 2 began (from the official boards; ms). Only ranked matches from then on count for stats.
+  const S2START = Math.max(0, ...MODES.map((m) => +(L.boards && L.boards[m] && L.boards[m].seasonStart) || 0));
   // FRSim's official top 100 per mode: place, rank, rating, season record, main robot
   const OFF = new Map(); for (const m of MODES) for (const r of arr(L.boards && L.boards[m] && L.boards[m].rows)) { const n = nm(r.n); if (!OFF.has(n)) OFF.set(n, {}); OFF.get(n)[m] = r; }  // Tournament titles: champions of whole events (division winners don't count as titles)
   const TITLES = new Map(); for (const e of arr(L.events)) if (!e.parent) for (const n0 of arr(e.champ)) { const n = nm(n0); TITLES.set(n, (TITLES.get(n) || 0) + 1); }
@@ -115,7 +121,8 @@
     for (let it = 0; it < 60; it++) {
       for (const [p, [all, own]] of P) { if (!own.length) continue; const o = c.get(p) || 0; let s = 0; for (const e of own) s += e.res + o; const v = s / (own.length + 3), dl = v - o; if (dl) { for (const e of all) e.res -= dl; c.set(p, v); } }
       for (const [r, es] of R) { const o = q.get(r) || 0; let s = 0, w = 0; for (const [e, n] of es) { s += (e.res + n * o) * n; w += n * n; } const v = s / (w + 2), dl = v - o; if (dl) { for (const [e, n] of es) e.res -= n * dl; q.set(r, v); } }
-      for (const [p, [all, own]] of N) { if (!own.length) continue; const o = d.get(p) || 0; let s = 0; for (const e of own) s += e.res - o; const v = -s / (own.length + 6), dl = v - o; if (dl) { for (const e of all) e.res += dl; d.set(p, v); } }
+      // (defense: each game counts by its weight w, so games against better players count more; see strengthW)
+      for (const [p, [all, own]] of N) { if (!own.length) continue; const o = d.get(p) || 0; let s = 0, sw = 0; for (const e of own) { const w = e.w ?? 1; s += w * (e.res - o); sw += w; } const v = -s / (sw + 6), dl = v - o; if (dl) { for (const e of all) e.res += dl; d.set(p, v); } }
       for (const [r, es] of RD) { const o = qd.get(r) || 0; let s = 0, w = 0; for (const [e, n] of es) { s += (e.res - n * o) * n; w += n * n; } const v = -s / (w + 2), dl = v - o; if (dl) { for (const [e, n] of es) e.res += n * dl; qd.set(r, v); } }
     }
     let ds = 0, dn = 0; for (const [p, [all]] of N) { ds += (d.get(p) || 0) * all.length; dn += all.length; }
@@ -129,15 +136,17 @@
   }
   function build(cutoff) {
     const S = { RG: { '1v1': [], '2v2': [], '3v3': [] }, SB: { '1v1': new Map(), '2v2': new Map(), '3v3': new Map() }, USE: { '1v1': new Map(), '2v2': new Map(), '3v3': new Map() } };
-    // Only each driver's newest `win` matches in each mode count for them (their window), so ratings show how good they are
-    // now. A match still counts for every driver who has it in their window. Also: each driver's last ranked match time.
+    // Only Season 2 matches count, and of those each driver's newest `win` in each mode (their window; fewer if they've
+    // played fewer since Season 2 began), so ratings show how good they are now. A match still counts for every driver
+    // who has it in their window. Also: each driver's last ranked match time, and every ranked match they have here
+    // (for games played: the 100-game rule and the track record).
     S.WIN = new Map(); S.LAST = new Map(); S.asOf = 0; S.TOT = new Map();   // TOT: every ranked match a driver has here
     S.LASTM = {}; S.TOTM = {};   // the same per mode: last match in that mode, matches in that mode (for the mode tabs)
     for (const m of MODES) {
       const seen = new Map(), lastM = (S.LASTM[m] = new Map()), totM = (S.TOTM[m] = new Map());
       for (const g of ALL.filter((x) => x.m === m && x.at < cutoff).sort((a, b) => b.at - a.at)) {
         const set = new Set();
-        for (const p of [...g.A, ...g.B]) { const c = seen.get(p) || 0; if (c < W.win) { set.add(p); seen.set(p, c + 1); } if (!(S.LAST.get(p) >= g.at)) S.LAST.set(p, g.at); S.TOT.set(p, (S.TOT.get(p) || 0) + 1);
+        for (const p of [...g.A, ...g.B]) { const c = seen.get(p) || 0; if (c < W.win && g.at >= S2START) { set.add(p); seen.set(p, c + 1); } if (!(S.LAST.get(p) >= g.at)) S.LAST.set(p, g.at); S.TOT.set(p, (S.TOT.get(p) || 0) + 1);
           if (!(lastM.get(p) >= g.at)) lastM.set(p, g.at); totM.set(p, (totM.get(p) || 0) + 1); }
         S.WIN.set(g, set); if (g.at > S.asOf) S.asOf = g.at;
       }
@@ -153,14 +162,6 @@
         s.n++; s.pts += d[3] || 0; s.blk += d[6] || 0; s.made += d[4] || 0; s.shots += d[5] || 0; if (d[7] != null) { s.nf++; s.fed += d[7]; s.launched += d[8] || 0; }
         s.games.push([d[3] || 0, d[7], d[2] == null ? null : String(d[2]), d[1] === 'r' ? g.B : g.A, d[6] || 0]); S.SB[g.m].set(d[0], s);   // [points, passes, robot, opponents, blocks]
         if (d[2] != null) { if (!S.USE[g.m].has(d[0])) S.USE[g.m].set(d[0], new Map()); const u = S.USE[g.m].get(d[0]); u.set(String(d[2]), (u.get(String(d[2])) || 0) + 1); } }
-    }
-    // Robots and points held down (see fitHeld), per mode. Matches where someone left early are skipped here.
-    S.FIT = {};
-    for (const m of MODES) {
-      const games = S.RG[m].filter((g) => !g.left && !g.dead), mean = avg(games.flatMap((g) => [g.yA, g.yB])), eqs = [];
-      for (const g of games) { const set = S.WIN.get(g), use = (p) => set.has(p);
-        eqs.push({ y: g.yA, base: mean, plus: g.A, pr: g.TA, minus: g.B, mr: g.TB, use }, { y: g.yB, base: mean, plus: g.B, pr: g.TB, minus: g.A, mr: g.TA, use }); }
-      S.FIT[m] = fitHeld(eqs); S.FIT[m].base = mean / K[m];   // base: the points one driver normally scores here
     }
     // Wins and losses per mode (every match, leavers included)
     S.WL = { '1v1': new Map(), '2v2': new Map(), '3v3': new Map() };
@@ -189,7 +190,6 @@
       const dg = arr(e.games).flatMap((g) => arr(g[5])).filter((d) => d[2] != null), muE = avg(dg.map((d) => d[2])) || 1;
       for (const d of dg) { const n = nm(d[0]), t = S.TP.get(n) || { n: 0, rel: 0 }; t.n++; t.rel += d[2] / muE; S.TP.set(n, t); }
     }
-    S.TFIT = fitHeld(TEQ); S.TFIT.base = avg(TEQ.map((e) => e.y / e.plus.length));
     // Results vs opponents (the doc's opponent and teammate OVR), one rating per mode and one for tournaments. Chance a
     // side wins = 1 / (1 + e^-(difference between the two sides' average ratings)): teammates are in your side's average,
     // so a win with weak teammates over a strong team is worth the most. Sliding scale: the worse the opponents, the less a
@@ -216,6 +216,25 @@
       S.TH[c] = T;
     }
     S.thOf = (c, p) => S.TH[c].get(p) || 0; S.sideOf = (c, X) => X.reduce((s, p) => s + S.thOf(c, p), 0) / X.length;
+    // Points held down count more against better players (dw): each game's points held down counts dw^z times as much,
+    // z = how far the scorers' results rating (above) is above the average driver's, in standard deviations, capped at
+    // ±2. With dw = 2: a game against a much better player (about the top 2%) counts 4×, a better one (top 16%) 2×, an
+    // average one 1×, a weaker one ½×, a much weaker one ¼×.
+    const strengthW = (T, pool) => { const v = pool.map((p) => T.get(p) || 0), mu = avg(v), sd = Math.sqrt(avg(v.map((x) => (x - mu) ** 2))) || 1;
+      return (X) => (W.dw > 0 && W.dw !== 1 && X.length ? Math.pow(W.dw, clamp((avg(X.map((p) => T.get(p) || 0)) - mu) / sd, -2, 2)) : 1); };
+    // Robots and points held down (see fitHeld), per mode. Matches where someone left early are skipped here.
+    S.FIT = {};
+    for (const m of MODES) {
+      const games = S.RG[m].filter((g) => !g.left && !g.dead), mean = avg(games.flatMap((g) => [g.yA, g.yB])), eqs = [];
+      const wOf = strengthW(S.TH[m], [...S.SB[m]].filter(([, s]) => s.n >= 10).map(([p]) => p));
+      for (const g of games) { const set = S.WIN.get(g), use = (p) => set.has(p);
+        eqs.push({ y: g.yA, base: mean, plus: g.A, pr: g.TA, minus: g.B, mr: g.TB, use, w: wOf(g.A) }, { y: g.yB, base: mean, plus: g.B, pr: g.TB, minus: g.A, mr: g.TA, use, w: wOf(g.B) }); }
+      S.FIT[m] = fitHeld(eqs); S.FIT[m].base = mean / K[m];   // base: the points one driver normally scores here
+    }
+    // Points held down in tournaments, the same way (against better tournament players counts more)
+    const wTour = strengthW(S.TH.tour, [...S.TP].filter(([, t]) => t.n >= 5).map(([p]) => p));
+    for (const e of TEQ) e.w = wTour(e.plus);
+    S.TFIT = fitHeld(TEQ); S.TFIT.base = avg(TEQ.map((e) => e.y / e.plus.length));
     S.PG = new Map(); S.RRN = {}; for (const c of CTX) S.RRN[c] = new Map();
     for (const g of S.RRG) for (const [X, O, won, ex] of [[g.A, g.B, g.r, g.pA], [g.B, g.A, 1 - g.r, 1 - g.pA]]) for (const p of X) {
       if (!counts(g, p)) continue;
@@ -360,7 +379,8 @@
     const muR = tn ? tr / tn : 1, TS = new Map();
     for (const [p, t] of M.TP) { const f = TF.get(p); TS.set(p, { n: t.n, relS: (t.rel + 4 * muR) / (t.n + 4), def: f ? f.def : 0 }); }
     let tpool = [...TS].filter(([p, t]) => M.ELIG.has(p) && t.n >= 8).map(([, t]) => t); if (!tpool.length) tpool = [...TS.values()];
-    const topTR = Math.max(...tpool.map((t) => t.relS)), topTD = Math.max(...tpool.map((t) => t.def));
+    // (points held down: the anK-th best tournament defender sets the 99, like ranked, so one extreme number can't squash everyone)
+    const topTR = Math.max(...tpool.map((t) => t.relS)), topTD = tpool.map((t) => t.def).sort((a, b) => b - a)[Math.max(0, Math.min(tpool.length, W.anK || 1) - 1)];
     const TACT = new Map();
     for (const [p, s] of TS) { const sc = clamp(99 * s.relS / topTR, 1, 99), de = held99(s.def, topTD, TF.base); TACT.set(p, { sc, de, act: (ws * sc + wd * de) / tw }); }
     const tMu = avg([...TACT].filter(([p]) => M.ELIG.has(p)).map(([, a]) => a.act)) || 50;
@@ -379,7 +399,7 @@
       let sw = 0, so = 0, ssc = 0, sde = 0, sfe = 0, sfw = 0, sadj = 0, rn = 0, sbk = 0, sbw = 0, ww = 0, wlo = 0;
       for (const m of MODES) { const v = x.modes[m]; if (!v) continue; const wgt = (MW[m] || 0) * v.n / (v.n + 5); sw += wgt; so += wgt * v.ovr; ssc += wgt * v.sc; sde += wgt * v.de; if (v.fe != null) { sfe += wgt * v.fe; sfw += wgt; } if (v.blk != null) { sbk += wgt * v.blk; sbw += wgt; } sadj += wgt * v.adj; ww += v.w; wlo += v.l; rn += v.n; }
       const R = sw ? { ovr: so / sw, sc: ssc / sw, de: sde / sw, fe: sfw ? sfe / sfw : null, blk: sbw ? sbk / sbw : null, adj: sadj / sw, w: ww, l: wlo } : null, t = x.tour || null;
-      if (R || t) pre.push({ p, x, R, t, rn });
+      if (R) pre.push({ p, x, R, t, rn });   // (on the board only with Season 2 ranked matches; tournaments alone don't count)
     }
     // Tournaments count more the more tournament games a driver has (their full 30% from 25 games; the rest stays with
     // ranked), so playing one tournament never hurts more than playing none.
@@ -532,7 +552,7 @@
     document.querySelector('#tbl tbody').innerHTML = view !== 'all' ? rows.map(rowMode).join('') : rows.map((r) => '<tr data-p="' + esc(r.p) + '"' + (r.p === sel ? ' class="sel"' : '') + '><td class="n">' + (r.rank ?? '<span class="dim">—</span>') + '</td><td>' + esc(r.p) + (r.titles ? ' <span class="dim" title="Tournament titles">🏆' + (r.titles > 1 ? r.titles : '') + '</span>' : '') + '</td><td class="n ovr">' + f0(r.ovr) + '</td><td class="n">' + f0(r.ranked) + '</td><td class="n">' + f0(r.tour) + '</td>' + statCell(r, 'sc', PS) + statCell(r, 'de', PD) + '<td class="n">' + sg(r.ob) + '</td><td class="n">' + sg(r.bg) + '</td><td class="n">' + wrCell(r) + '</td><td class="n">' + s1Cell(r) + '</td><td class="n">' + (r.offLabel ? esc(r.offLabel) : '<span class="dim">—</span>') + '</td><td class="n">' + lastCell(r) + '</td><td class="n">' + r.games + (!r.elig ? ' <span class="dim" title="' + r.N + ' games played (ranked + tournament): under ' + W.ss + ', so not ranked">(' + r.N + ' played)</span>' : '') + '</td><td class="n">' + r.tn + '</td></tr>').join('');
     document.getElementById('count').textContent = view === 'all'
       ? rows.length + ' drivers shown' + (few ? '' : ' (drivers with under ' + W.ss + ' games played are not ranked and hidden)') + ' · ' + ROWS.length + ' in the snapshot.'
-      : rows.length + ' drivers shown in ' + view + (few ? '' : ' (a place needs ' + W.ss + '+ games played and 10+ ' + view + ' matches; the rest are hidden)') + ' · ranked ' + view + ' matches only, each driver\'s last ' + W.win + '.';
+      : rows.length + ' drivers shown in ' + view + (few ? '' : ' (a place needs ' + W.ss + '+ games played and 10+ ' + view + ' matches; the rest are hidden)') + ' · Season 2 ranked ' + view + ' matches only, each driver\'s last ' + W.win + ' (or all of them if fewer).';
   }
   const bar = (label, v, w, off) => '<div class="part' + (off ? ' off' : '') + '"><span>' + label + (w != null && !off ? ' <span class="dim">· ' + w + '%</span>' : off ? ' <span class="dim">· 0%</span>' : '') + '</span><span class="bar"><i style="width:' + clamp(v ?? 0, 0, 99) + '%"></i></span><span class="pv">' + (off ? '—' : f0(v)) + '</span></div>';
   function detail() {
@@ -651,10 +671,10 @@
   for (const i of document.querySelectorAll('[data-w]')) {
     i.value = W[i.dataset.w];
     i.addEventListener('input', () => { const v = Number(i.value); if (!isFinite(v) || v < 0) return; const key = i.dataset.w; W[key] = key === 'win' ? Math.max(1, Math.round(v)) : v; localStorage.setItem(WKEY, JSON.stringify(W)); BT = null; clearTimeout(all.t);
-      const re = key === 'win' || key === 'ss';   // these two change which matches and drivers count: full rebuild
+      const re = key === 'win' || key === 'ss' || key === 'dw';   // these change which matches and drivers count, or points held down: full rebuild
       all.t = setTimeout(() => { if (re) M = build(Infinity); all(); setTimeout(() => { BT = backtest(48); pred(); }, 50); }, re ? 500 : 150); });
   }
-  document.getElementById('reset').onclick = () => { const rebuild = W.win !== DEF.win || W.ss !== DEF.ss; W = Object.assign({}, DEF); localStorage.removeItem(WKEY); for (const i of document.querySelectorAll('[data-w]')) i.value = W[i.dataset.w]; BT = null; if (rebuild) M = build(Infinity); all(); setTimeout(() => { BT = backtest(48); pred(); }, 50); };
+  document.getElementById('reset').onclick = () => { const rebuild = W.win !== DEF.win || W.ss !== DEF.ss || W.dw !== DEF.dw; W = Object.assign({}, DEF); localStorage.removeItem(WKEY); for (const i of document.querySelectorAll('[data-w]')) i.value = W[i.dataset.w]; BT = null; if (rebuild) M = build(Infinity); all(); setTimeout(() => { BT = backtest(48); pred(); }, 50); };
   document.getElementById('q').oninput = table; document.getElementById('few').onchange = table;
   // Tabs: Overall, 1v1, 2v2, 3v3
   document.getElementById('views').onclick = (e) => { const b = e.target.closest('[data-view]'); if (!b) return; view = b.dataset.view;

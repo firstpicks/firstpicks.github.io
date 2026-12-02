@@ -13,8 +13,9 @@
      - Ranked 70%, tournaments 30%.
    Only Season 2 ranked matches count (each driver's newest 50 per mode, or all of them if fewer), and points held down
    count more against better players (dw).
-   Plus two bonuses that back up the eye-test list on list drivers they weren't tuned on, and pick more winners: win rate
-   (last 50 matches in each mode) and the best Season 1 rating. The list itself doesn't count anywhere. */
+   No Season 1 data at all (tournaments are the only older data). Plus two bonuses: win rate (last 50 Season 2 matches in
+   each mode) and in-game rank (current FRSim ratings, the Season 2 data that lines up best with the eye-test list). The
+   list itself doesn't count anywhere. */
 (function () {
   const L = window.LAB || { boards: {}, events: [] }, MATCHES = window.LAB_MATCHES || [];
   // win: matches counted per mode for each driver (their newest); ig/ip/ic: inactivity grace days, OVR off per extra day, max
@@ -27,13 +28,13 @@
   // fd: passes in Defense (1 = on, 0 = left out)
   // dw: points held down count more against better players: a game against a player one step better than average (about
   // the top 16%) counts dw times as much, two steps (top 2%) dw x dw; weaker players the other way (1 = all the same)
-  // tr: how much of Scoring is the track record; t1 / tg / tt: its parts (Season 1 OVR 3, ranked games 2, titles 1)
+  // tr: how much of Scoring is the track record; tg / tt: its parts (Season 2 ranked games played, tournament titles)
   // wr: win rate bonus, OVR for every 10% a driver's win rate (last 50 matches in each mode) is above 50% (or below)
-  // tb: Season 1 rating bonus, OVR for every 100 points a driver's best Season 1 rating is above the ranked average
+  // gr: in-game rank bonus, the most OVR a driver's current FRSim ratings can add (#1's rating in every mode = all of it)
   // anK: the 99 for points held down and for blocks is set by the anK-th best (so one extreme number can't squash everyone)
-  const DEF = { s1: 50, d1: 50, sT: 60, dT: 40, bT: 30, fd: 0, dw: 2, tr: 75, t1: 3, tb: 1, tg: 2, tt: 1, wr: 0.5, anK: 3, ranked: 70, tourn: 30, ob: 10, big: 10, m1: 25, m2: 40, m3: 35, win: 50, ig: 3, ip: 1, ic: 30, ss: 100, eye: 0 };   // (eye: the list is taken out, 0)
+  const DEF = { s1: 50, d1: 50, sT: 60, dT: 40, bT: 30, fd: 0, dw: 2, tr: 25, tg: 2, tt: 1, wr: 0.5, gr: 20, anK: 3, ranked: 70, tourn: 30, ob: 10, big: 10, m1: 25, m2: 40, m3: 35, win: 50, ig: 3, ip: 1, ic: 30, ss: 100, eye: 0 };   // (eye: the list is taken out, 0)
   // (saved weights key: a new name whenever the defaults change, so old saved settings don't hide the new defaults)
-  const WKEY = 'labW23';
+  const WKEY = 'labW24';
   let W = Object.assign({}, DEF, JSON.parse(localStorage.getItem(WKEY) || '{}'));
   // The eye test: David and Chromey's "actual good ranking overall" from the FIRST picks doc (Dec 1), best first.
   // (Pongo = Homeless_Gamer, Lifesense = Larpsense12 in FRSim's names.)
@@ -58,19 +59,11 @@
   // FRSim's official top 100 per mode: place, rank, rating, season record, main robot
   const OFF = new Map(); for (const m of MODES) for (const r of arr(L.boards && L.boards[m] && L.boards[m].rows)) { const n = nm(r.n); if (!OFF.has(n)) OFF.set(n, {}); OFF.get(n)[m] = r; }  // Tournament titles: champions of whole events (division winners don't count as titles)
   const TITLES = new Map(); for (const e of arr(L.events)) if (!e.parent) for (const n0 of arr(e.champ)) { const n = nm(n0); TITLES.set(n, (TITLES.get(n) || 0) + 1); }
-  // First Pick's saved data (index.html loads it from build/seasons/1): each driver's Season 1 OVR (First Pick's own
-  // rating at the end of Season 1) and tournament titles. Used for Scoring's track record.
-  // Also each driver's Season 1 ratings: their FRSim ranked rating at the end of Season 1 in each mode (FP_S1M), and the
-  // best of the three (FP_S1B), for the Season 1 rating bonus.
-  const FP = window.LAB_FP || {}, FP_S1 = new Map(), FP_S1B = new Map(), FP_S1M = { '1v1': new Map(), '2v2': new Map(), '3v3': new Map() }, FP_TITLES = new Map();
-  const seenS1 = new Set();
-  for (const x of arr(FP.s1)) { const n = nm(x.player); if (!FP_S1.has(n) && x.rankedOverall != null) FP_S1.set(n, x.rankedOverall);
-    if (seenS1.has(n)) continue; seenS1.add(n);   // (ratings: a driver's first Season 1 record, like everything else here)
-    for (const [m, k] of [['1v1', 'm1_rating'], ['2v2', 'm2_rating'], ['3v3', 'm3_rating']]) if (x[k] != null && isFinite(x[k])) FP_S1M[m].set(n, +x[k]);
-    const rb = Math.max(...['1v1', '2v2', '3v3'].map((m) => (FP_S1M[m].has(n) ? FP_S1M[m].get(n) : -Infinity))); if (isFinite(rb)) FP_S1B.set(n, rb); }
-  // A missing value counts as one standard deviation below the average of the drivers given (never below 0)
-  const impOf = (MAP, el) => { const v = el.map((p) => MAP.get(p)).filter((x) => x != null), mu = avg(v); return Math.max(0, mu - Math.sqrt(avg(v.map((x) => (x - mu) ** 2)))); };
-  for (const x of arr(FP.tourn)) { const n = nm(x.player); if (!FP_TITLES.has(n)) FP_TITLES.set(n, x.titles || 0); }
+  // No Season 1 data is used anywhere (only Season 2 matches, Season 2's boards, and tournaments).
+  // In-game rank: each driver's current FRSim rating in each mode (Season 2's official top-100 boards), as a share of the
+  // way from that board's #100 (0) to its #1 (1). Drivers not on a mode's board count 0 there.
+  const GRN = {}; for (const m of MODES) { const rows = arr(L.boards && L.boards[m] && L.boards[m].rows), r1 = rows.length ? +rows[0].rating : 0, r100 = rows.length ? +rows[rows.length - 1].rating : 0;
+    GRN[m] = new Map(); for (const r of rows) { const n = nm(r.n), v = r1 > r100 ? clamp((+r.rating - r100) / (r1 - r100), 0, 1) : 0; if (!(GRN[m].get(n) >= v)) GRN[m].set(n, v); } }
 
   // ---------- Every ranked match, each driver's own numbers ----------
   // d: [name, alliance r/b, robot, points, shots made, shots taken, blocks (in the snapshot, not used), fed (passes), launched, fouls, MVP, left]
@@ -103,8 +96,7 @@
   // Win rate bonus: win rate over the matches that count, pulled toward 50% for few matches (as if 5 more were split
   // evenly), worth `wr` OVR for every 10% above 50% (or taken off below it)
   const wrSm = (w, l) => (w + 2.5) / (w + l + 5), wrBonus = (s) => (W.wr || 0) * (s - 0.5) * 10;
-  // Season 1 rating bonus: `tb` OVR for every 100 rating points above the average ranked driver's (or taken off below it)
-  const s1Bonus = (rating, mid) => (W.tb || 0) * (rating - mid) / 100;
+  // In-game rank bonus: `gr` OVR at the top of FRSim's board (#1's rating), down to 0 at #100's rating and off the board
   const held99 = (v, top, base) => { if (!(base > 0)) return 50; const al = (x) => Math.max(0.05, 1 - x / base); return clamp(99 * al(top) / al(v), 1, 99); };
   // Points held down (Defense) and robots, worked out from every match at once. Each alliance's score = the normal level
   // + its drivers' scoring and their robots' scoring - the other side's defense and their robots' defense. So a driver's
@@ -140,13 +132,13 @@
     // played fewer since Season 2 began), so ratings show how good they are now. A match still counts for every driver
     // who has it in their window. Also: each driver's last ranked match time, and every ranked match they have here
     // (for games played: the 100-game rule and the track record).
-    S.WIN = new Map(); S.LAST = new Map(); S.asOf = 0; S.TOT = new Map();   // TOT: every ranked match a driver has here
+    S.WIN = new Map(); S.LAST = new Map(); S.asOf = 0; S.TOT = new Map(); S.TOT2 = new Map();   // TOT: every ranked match a driver has here; TOT2: Season 2 only
     S.LASTM = {}; S.TOTM = {};   // the same per mode: last match in that mode, matches in that mode (for the mode tabs)
     for (const m of MODES) {
       const seen = new Map(), lastM = (S.LASTM[m] = new Map()), totM = (S.TOTM[m] = new Map());
       for (const g of ALL.filter((x) => x.m === m && x.at < cutoff).sort((a, b) => b.at - a.at)) {
         const set = new Set();
-        for (const p of [...g.A, ...g.B]) { const c = seen.get(p) || 0; if (c < W.win && g.at >= S2START) { set.add(p); seen.set(p, c + 1); } if (!(S.LAST.get(p) >= g.at)) S.LAST.set(p, g.at); S.TOT.set(p, (S.TOT.get(p) || 0) + 1);
+        for (const p of [...g.A, ...g.B]) { const c = seen.get(p) || 0; if (c < W.win && g.at >= S2START) { set.add(p); seen.set(p, c + 1); } if (!(S.LAST.get(p) >= g.at)) S.LAST.set(p, g.at); S.TOT.set(p, (S.TOT.get(p) || 0) + 1); if (g.at >= S2START) S.TOT2.set(p, (S.TOT2.get(p) || 0) + 1);
           if (!(lastM.get(p) >= g.at)) lastM.set(p, g.at); totM.set(p, (totM.get(p) || 0) + 1); }
         S.WIN.set(g, set); if (g.at > S.asOf) S.asOf = g.at;
       }
@@ -285,17 +277,14 @@
   function compute() {
     const per = new Map(); const get = (p) => { if (!per.has(p)) per.set(p, { modes: {} }); return per.get(p); };
     FEEDINFO = {};
-    // Scoring's track record: the data that backs up the eye-test list best on list drivers it wasn't tuned on (and
-    // leaves Defense alone). First Pick's Season 1 OVR 50%, ranked games played 33%, tournament titles 17%,
-    // each out of 99 (the best ranked driver = 99). A driver with no Season 1 record counts as one standard deviation
-    // below the Season 1 average. Scoring = points (W.tr% less) + track record (W.tr%).
+    // Scoring's track record (Season 2 only, plus tournaments; leaves Defense alone): Season 2 ranked games played (tg)
+    // and tournament titles (tt), each out of 99 (the best ranked driver = 99). Scoring = points (W.tr% less) + track
+    // record (W.tr%).
     const TR = new Map();
-    if (FP_S1.size && W.tr > 0) {
-      // (a driver with no Season 1 record counts as one standard deviation below the Season 1 average)
-      const el = [...M.ELIG], i1 = impOf(FP_S1, el), s1 = (p) => (FP_S1.has(p) ? FP_S1.get(p) : i1), top = (f) => Math.max(0, ...el.map(f)) || 1;
-      const tS = top(s1), tG = top((p) => M.TOT.get(p) || 0), tT = top((p) => FP_TITLES.get(p) || 0);
-      const a1 = W.t1 ?? 3, aG = W.tg ?? 2, aT = W.tt ?? 1, aS = (a1 + aG + aT) || 1;   // (the 50 / 33 / 17 split)
-      for (const p of LISTED) TR.set(p, { v: (a1 * 99 * s1(p) / tS + aG * 99 * (M.TOT.get(p) || 0) / tG + aT * 99 * (FP_TITLES.get(p) || 0) / tT) / aS, s1: FP_S1.get(p), titles: FP_TITLES.get(p) || 0 });
+    if (W.tr > 0) {
+      const el = [...M.ELIG], top = (f) => Math.max(0, ...el.map(f)) || 1, tG = top((p) => M.TOT2.get(p) || 0), tT = top((p) => TITLES.get(p) || 0);
+      const aG = W.tg ?? 2, aT = W.tt ?? 1, aS = (aG + aT) || 1;
+      for (const p of LISTED) TR.set(p, { v: (aG * 99 * (M.TOT2.get(p) || 0) / tG + aT * 99 * (TITLES.get(p) || 0) / tT) / aS, s2: M.TOT2.get(p) || 0, titles: TITLES.get(p) || 0 });
     }
     const trOf = (p) => (TR.has(p) ? TR.get(p).v : null);
     for (const m of MODES) {
@@ -443,11 +432,11 @@
       }
       for (const r of ROWS) { r.big = bonus.get(r.p) || 0; r.raw += r.big; }
     }
-    // The two bonuses that back up the eye-test list best on list drivers they weren't tuned on (see the How it works):
-    // win rate over every mode's matches that count (against 50%), and the best Season 1 rating in any mode (against the
-    // ranked drivers' average; no Season 1 rating = one standard deviation below that average).
-    const elR = ROWS.filter((r) => r.elig).map((r) => r.p), s1Imp = impOf(FP_S1B, elR), s1Of = (p) => (FP_S1B.has(p) ? FP_S1B.get(p) : s1Imp), s1Mid = avg(elR.map(s1Of));
-    for (const r of ROWS) { r.wrb = r.wrS == null ? 0 : wrBonus(r.wrS); r.s1r = FP_S1B.get(r.p) ?? null; r.s1bb = s1Bonus(s1Of(r.p), s1Mid); r.raw += r.wrb + r.s1bb; }
+    // Two more bonuses: win rate over every mode's matches that count (against 50%), and the in-game rank bonus: the
+    // driver's current FRSim rating in each mode (see GRN), mixed like the modes (1v1 25%, 2v2 40%, 3v3 35%), worth up
+    // to `gr` OVR (#1's rating in every mode).
+    const MWg = { '1v1': W.m1, '2v2': W.m2, '3v3': W.m3 }, mwS = (W.m1 + W.m2 + W.m3) || 1;
+    for (const r of ROWS) { r.wrb = r.wrS == null ? 0 : wrBonus(r.wrS); r.grv = MODES.reduce((s, m) => s + (MWg[m] || 0) * (GRN[m].get(r.p) || 0), 0) / mwS; r.grb = (W.gr || 0) * r.grv; r.raw += r.wrb + r.grb; }
     // OVR out of 99 like every stat: the #1 ranked driver is 99 and everyone else is a share of their score.
     // Ranked and Tournaments use the same scale so they line up with OVR.
     const scaleOf = (key) => { const L2 = ROWS.filter((r) => r.elig).sort((a, b) => b[key] - a[key]); return 99 / ((L2[0] || { [key]: 99 })[key] || 99); };
@@ -465,7 +454,7 @@
     let place = 0;
     // (Ranked and Tournaments columns: their own #1 = 99, everyone else a share, like OVR)
     const topOf = (k) => Math.max(...ROWS.filter((r) => r.elig && r[k] != null).map((r) => r[k]), 1), kR = 99 / topOf('rankedRaw'), kT = 99 / topOf('tourRaw');
-    for (const r of ROWS) { r.ovr = clamp(r.score * k99, 1, 99); r.bg = r.big * k99; r.wrbD = r.wrb * k99; r.s1bD = r.s1bb * k99; r.ranked = r.rankedRaw == null ? null : clamp(r.rankedRaw * kR, 1, 99); r.tour = r.tourRaw == null ? null : clamp(r.tourRaw * kT, 1, 99); r.rank = r.elig ? ++place : null; }
+    for (const r of ROWS) { r.ovr = clamp(r.score * k99, 1, 99); r.bg = r.big * k99; r.wrbD = r.wrb * k99; r.grbD = r.grb * k99; r.ranked = r.rankedRaw == null ? null : clamp(r.rankedRaw * kR, 1, 99); r.tour = r.tourRaw == null ? null : clamp(r.tourRaw * kT, 1, 99); r.rank = r.elig ? ++place : null; }
     // The 1v1 / 2v2 / 3v3 tabs: each mode ranked on its own, the same way as the overall board but with that mode's
     // matches only: the mode's OVR (its Scoring and Defense at your weights, plus the opponents & teammates
     // bonus), plus wins against that mode's top 30, minus not playing that mode, with that mode's #1 at 99. A ranked driver
@@ -487,16 +476,16 @@
           bonus = nb;
         }
       }
-      // This mode's win rate bonus and Season 1 rating bonus (that mode's Season 1 rating), like the overall board's
-      const s1m = FP_S1M[m], elM = L2.filter(okM).map((o) => o.r.p), impM = impOf(s1m, elM), s1v = (p) => (s1m.has(p) ? s1m.get(p) : impM), midM = avg(elM.map(s1v));
-      const extra = new Map(L2.map((o) => [o.r.p, (o.v.wrb || 0) + s1Bonus(s1v(o.r.p), midM)]));
+      // This mode's win rate bonus and in-game rank bonus (that mode's current FRSim rating), like the overall board's
+      const grM = (p) => (W.gr || 0) * (GRN[m].get(p) || 0);
+      const extra = new Map(L2.map((o) => [o.r.p, (o.v.wrb || 0) + grM(o.r.p)]));
       const raw = (p) => base.get(p) + (bonus.get(p) || 0) + extra.get(p), kk0 = 99 / (Math.max(...L2.filter(okM).map((o) => raw(o.r.p)), 1) || 99);
       const rows = L2.map((o) => { const p = o.r.p, last = M.LASTM[m].get(p), days = last == null ? null : (M.asOf - last) / 864e5, pen = penOf(days);
         return { p, r: o.r, v: o.v, elig: okM(o), big: bonus.get(p) || 0, days, pen, score: raw(p) - pen / kk0 }; });
       const kk = 99 / (Math.max(...rows.filter((x) => x.elig).map((x) => x.score), 1) || 99);
       rows.sort((a, b) => b.score - a.score); let pl = 0;
       for (const x of rows) { const off = (OFF.get(x.p) || {})[m];
-        Object.assign(x, { ovr: clamp(x.score * kk, 1, 99), sc: x.v.sc, de: x.v.de, blk: x.v.blk, ob: x.v.adj, wrb: x.v.wrb, wrbD: x.v.wrb * kk, s1r: s1m.get(x.p) ?? null, s1bb: extra.get(x.p) - x.v.wrb, s1bD: (extra.get(x.p) - x.v.wrb) * kk, bg: x.big * kk, wl: x.v.w + x.v.l ? x.v.w / (x.v.w + x.v.l) : null, rec: x.v.w + '-' + x.v.l, off: off ? off.place : null, n: x.v.n, games: M.TOTM[m].get(x.p) || 0, titles: x.r.titles, rank: x.elig ? ++pl : null }); }
+        Object.assign(x, { ovr: clamp(x.score * kk, 1, 99), sc: x.v.sc, de: x.v.de, blk: x.v.blk, ob: x.v.adj, wrb: x.v.wrb, wrbD: x.v.wrb * kk, grb: grM(x.p), grbD: grM(x.p) * kk, grLabel: off ? '#' + off.place + ' (' + off.rating + ')' : null, bg: x.big * kk, wl: x.v.w + x.v.l ? x.v.w / (x.v.w + x.v.l) : null, rec: x.v.w + '-' + x.v.l, off: off ? off.place : null, n: x.v.n, games: M.TOTM[m].get(x.p) || 0, titles: x.r.titles, rank: x.elig ? ++pl : null }); }
       MROWS[m] = rows;
     }
     PRED = predict(M, ROWS, ALL, -Infinity);
@@ -518,11 +507,11 @@
   }
 
   // ---------- Page ----------
-  const COLS = [['rank', '#', 1], ['p', 'Driver', 0], ['ovr', 'OVR', 1], ['ranked', 'Ranked', 1], ['tour', 'Tournaments', 1], ['sc', 'Scoring', 1], ['de', 'Defense', 1], ['ob', 'Opp. bonus', 1], ['bg', 'Vs top 30', 1], ['wrb', 'Win rate', 1], ['s1bb', 'Season 1', 1], ['off', 'FRSim place', 1], ['days', 'Last played', 1], ['games', 'Ranked games', 1], ['tn', 'Tourn. games', 1]];
-  // Win rate cell: the win rate over the matches that count, and the bonus it gives. Season 1 cell: the Season 1
-  // rating used (best of the three modes on the overall board, that mode's in a mode tab) and its bonus.
+  const COLS = [['rank', '#', 1], ['p', 'Driver', 0], ['ovr', 'OVR', 1], ['ranked', 'Ranked', 1], ['tour', 'Tournaments', 1], ['sc', 'Scoring', 1], ['de', 'Defense', 1], ['ob', 'Opp. bonus', 1], ['bg', 'Vs top 30', 1], ['wrb', 'Win rate', 1], ['grb', 'In-game rank', 1], ['off', 'FRSim place', 1], ['days', 'Last played', 1], ['games', 'Ranked games', 1], ['tn', 'Tourn. games', 1]];
+  // Win rate cell: the win rate over the matches that count, and the bonus it gives. In-game rank cell: the bonus from
+  // the driver's current FRSim ratings (in a mode tab, with that mode's place and rating).
   const wrCell = (r) => (r.wr == null ? '' : Math.round(100 * r.wr) + '% ') + sg(r.wrbD);
-  const s1Cell = (r) => (r.s1r == null ? '<span class="dim">none</span> ' : Math.round(r.s1r) + ' ') + sg(r.s1bD);
+  const grCell = (r) => (r.grLabel ? '<span class="dim">' + r.grLabel + '</span> ' : '') + sg(r.grbD);
   const lastCell = (r) => (r.days == null ? '<span class="dim">—</span>' : (r.days < 1 ? 'today' : Math.floor(r.days) + 'd ago') + (r.pen ? ' <span class="neg">−' + r.pen + '</span>' : ''));
   let sortK = 'ovr', sortD = -1, sel = null;
   const f0 = (v) => (v == null ? '<span class="dim">—</span>' : Math.round(v));
@@ -533,7 +522,7 @@
     return (v >= 0 ? '+' : '−') + a + ' <span class="dim">(opponents score ' + (pc != null ? pc + '%' : a) + (v >= 0 ? ' less' : ' more') + ' than normal)</span>'; };
   // Which tab the rankings show: 'all' (overall) or one mode, and the columns of a mode tab
   let view = 'all';
-  const COLSM = [['rank', '#', 1], ['p', 'Driver', 0], ['ovr', 'OVR', 1], ['sc', 'Scoring', 1], ['de', 'Defense', 1], ['ob', 'Opp. bonus', 1], ['bg', 'Vs top 30', 1], ['wrb', 'Win rate', 1], ['s1bb', 'Season 1', 1], ['wl', 'Record', 1], ['off', 'FRSim place', 1], ['days', 'Last played', 1], ['n', 'Matches counted', 1], ['games', 'Matches in mode', 1]];
+  const COLSM = [['rank', '#', 1], ['p', 'Driver', 0], ['ovr', 'OVR', 1], ['sc', 'Scoring', 1], ['de', 'Defense', 1], ['ob', 'Opp. bonus', 1], ['bg', 'Vs top 30', 1], ['wrb', 'Win rate', 1], ['grb', 'In-game rank', 1], ['wl', 'Record', 1], ['off', 'FRSim place', 1], ['days', 'Last played', 1], ['n', 'Matches counted', 1], ['games', 'Matches in mode', 1]];
   function table() {
     const q = document.getElementById('q').value.trim().toLowerCase(), few = document.getElementById('few').checked;
     const src = view === 'all' ? ROWS : (MROWS[view] || []), cols = view === 'all' ? COLS : COLSM;
@@ -548,8 +537,8 @@
       const hue = Math.round(120 * (1 - (x[0] - 1) / Math.max(1, x[1] - 1))); return '<td class="n" style="background:hsla(' + hue + ',65%,45%,.24)" title="#' + x[0] + ' of ' + x[1] + ' ranked drivers">' + v.toFixed(1) + ' <span class="dim">#' + x[0] + '</span></td>'; };
     const name = (r) => '<tr data-p="' + esc(r.p) + '"' + (r.p === sel ? ' class="sel"' : '') + '><td class="n">' + (r.rank ?? '<span class="dim">—</span>') + '</td><td>' + esc(r.p) + (r.titles ? ' <span class="dim" title="Tournament titles">🏆' + (r.titles > 1 ? r.titles : '') + '</span>' : '') + '</td>';
     // a mode tab's row
-    const rowMode = (r) => name(r) + '<td class="n ovr">' + f0(r.ovr) + '</td>' + statCell(r, 'sc', PS) + statCell(r, 'de', PD) + '<td class="n">' + sg(r.ob) + '</td><td class="n">' + sg(r.bg) + '</td><td class="n">' + sg(r.wrbD) + '</td><td class="n">' + s1Cell(r) + '</td><td class="n">' + r.rec + ' <span class="dim">' + (r.wl == null ? '' : Math.round(100 * r.wl) + '%') + '</span></td><td class="n">' + (r.off ? '#' + r.off : '<span class="dim">—</span>') + '</td><td class="n">' + lastCell(r) + '</td><td class="n">' + r.n + '</td><td class="n">' + r.games + '</td></tr>';
-    document.querySelector('#tbl tbody').innerHTML = view !== 'all' ? rows.map(rowMode).join('') : rows.map((r) => '<tr data-p="' + esc(r.p) + '"' + (r.p === sel ? ' class="sel"' : '') + '><td class="n">' + (r.rank ?? '<span class="dim">—</span>') + '</td><td>' + esc(r.p) + (r.titles ? ' <span class="dim" title="Tournament titles">🏆' + (r.titles > 1 ? r.titles : '') + '</span>' : '') + '</td><td class="n ovr">' + f0(r.ovr) + '</td><td class="n">' + f0(r.ranked) + '</td><td class="n">' + f0(r.tour) + '</td>' + statCell(r, 'sc', PS) + statCell(r, 'de', PD) + '<td class="n">' + sg(r.ob) + '</td><td class="n">' + sg(r.bg) + '</td><td class="n">' + wrCell(r) + '</td><td class="n">' + s1Cell(r) + '</td><td class="n">' + (r.offLabel ? esc(r.offLabel) : '<span class="dim">—</span>') + '</td><td class="n">' + lastCell(r) + '</td><td class="n">' + r.games + (!r.elig ? ' <span class="dim" title="' + r.N + ' games played (ranked + tournament): under ' + W.ss + ', so not ranked">(' + r.N + ' played)</span>' : '') + '</td><td class="n">' + r.tn + '</td></tr>').join('');
+    const rowMode = (r) => name(r) + '<td class="n ovr">' + f0(r.ovr) + '</td>' + statCell(r, 'sc', PS) + statCell(r, 'de', PD) + '<td class="n">' + sg(r.ob) + '</td><td class="n">' + sg(r.bg) + '</td><td class="n">' + sg(r.wrbD) + '</td><td class="n">' + grCell(r) + '</td><td class="n">' + r.rec + ' <span class="dim">' + (r.wl == null ? '' : Math.round(100 * r.wl) + '%') + '</span></td><td class="n">' + (r.off ? '#' + r.off : '<span class="dim">—</span>') + '</td><td class="n">' + lastCell(r) + '</td><td class="n">' + r.n + '</td><td class="n">' + r.games + '</td></tr>';
+    document.querySelector('#tbl tbody').innerHTML = view !== 'all' ? rows.map(rowMode).join('') : rows.map((r) => '<tr data-p="' + esc(r.p) + '"' + (r.p === sel ? ' class="sel"' : '') + '><td class="n">' + (r.rank ?? '<span class="dim">—</span>') + '</td><td>' + esc(r.p) + (r.titles ? ' <span class="dim" title="Tournament titles">🏆' + (r.titles > 1 ? r.titles : '') + '</span>' : '') + '</td><td class="n ovr">' + f0(r.ovr) + '</td><td class="n">' + f0(r.ranked) + '</td><td class="n">' + f0(r.tour) + '</td>' + statCell(r, 'sc', PS) + statCell(r, 'de', PD) + '<td class="n">' + sg(r.ob) + '</td><td class="n">' + sg(r.bg) + '</td><td class="n">' + wrCell(r) + '</td><td class="n">' + grCell(r) + '</td><td class="n">' + (r.offLabel ? esc(r.offLabel) : '<span class="dim">—</span>') + '</td><td class="n">' + lastCell(r) + '</td><td class="n">' + r.games + (!r.elig ? ' <span class="dim" title="' + r.N + ' games played (ranked + tournament): under ' + W.ss + ', so not ranked">(' + r.N + ' played)</span>' : '') + '</td><td class="n">' + r.tn + '</td></tr>').join('');
     document.getElementById('count').textContent = view === 'all'
       ? rows.length + ' drivers shown' + (few ? '' : ' (drivers with under ' + W.ss + ' games played are not ranked and hidden)') + ' · ' + ROWS.length + ' in the snapshot.'
       : rows.length + ' drivers shown in ' + view + (few ? '' : ' (a place needs ' + W.ss + '+ games played and 10+ ' + view + ' matches; the rest are hidden)') + ' · Season 2 ranked ' + view + ' matches only, each driver\'s last ' + W.win + ' (or all of them if fewer).';
@@ -599,8 +588,8 @@
     box.innerHTML = '<h2>' + esc(r.p) + '</h2><div class="card"><div class="big"><div><span class="k">OVR' + (r.rank ? ' · #' + r.rank : ' · not ranked') + '</span><span class="v">' + f0(r.ovr) + '</span></div><div><span class="k">Ranked · ' + sh(W.ranked) + '</span><span class="v sm">' + f0(r.ranked) + '</span></div><div><span class="k">Tournaments · ' + sh(W.tourn) + '</span><span class="v sm">' + f0(r.tour) + '</span></div>' + (r.offLabel ? '<div><span class="k">Best FRSim place</span><span class="v sm">' + esc(r.offLabel) + '</span></div>' : '')
       + '<div><span class="k">Last ranked match</span><span class="v sm">' + lastCell(r) + '</span></div>'
       + (W.wr ? '<div><span class="k">Win rate · last ' + W.win + ' in each mode</span><span class="v sm">' + (r.wr == null ? '—' : Math.round(100 * r.wr) + '%') + '</span><span class="k">' + sg(r.wrbD) + ' OVR</span></div>' : '')
-      + (W.tb ? '<div><span class="k">Best Season 1 rating</span><span class="v sm">' + (r.s1r == null ? 'none' : Math.round(r.s1r)) + '</span><span class="k">' + sg(r.s1bD) + ' OVR</span></div>' : '')
-      + (r.trk ? '<div><span class="k">Track record · ' + W.tr + '% of Scoring</span><span class="v sm">' + f0(r.trk.v) + '</span><span class="k">Season 1 OVR ' + (r.trk.s1 == null ? 'none' : Math.round(r.trk.s1)) + ' · ' + r.trk.titles + ' title' + (r.trk.titles === 1 ? '' : 's') + ' · ' + r.games + ' ranked games</span></div>' : '')
+      + (W.gr ? '<div><span class="k">In-game rank (FRSim now)</span><span class="v sm">' + (MODES.filter((m) => off[m]).map((m) => m + ' #' + off[m].place).join(', ') || 'not on a board') + '</span><span class="k">' + sg(r.grbD) + ' OVR</span></div>' : '')
+      + (r.trk ? '<div><span class="k">Track record · ' + W.tr + '% of Scoring</span><span class="v sm">' + f0(r.trk.v) + '</span><span class="k">' + r.trk.s2 + ' Season 2 ranked games · ' + r.trk.titles + ' title' + (r.trk.titles === 1 ? '' : 's') + '</span></div>' : '')
       + (!r.elig ? '<div><span class="k">Not ranked: under ' + W.ss + ' games played</span><span class="v sm">' + r.N + '</span></div>' : '') + '<div><button class="btn" id="close">Close</button></div></div>'
       + '<div class="modes">' + MODES.map(modeCard).join('') + tourCard + resCard + '</div></div>';
     document.getElementById('close').onclick = () => { sel = null; detail(); table(); };
@@ -630,7 +619,7 @@
   // Only the weights the list may tune: Scoring's track record and its parts, the win rate, opponents & teammates and
   // top-30 bonuses, and the mode mix. Your Scoring / Defense split, Defense itself, tournaments 30%,
   // not playing, last 50 matches and 100 games played stay as set.
-  const FIT_GRID = { tr: [25, 50, 75, 90, 100], t1: [0, 1, 2, 3, 4], tb: [0, 0.5, 1, 1.5, 2, 3], tg: [0, 1, 2, 3], tt: [0, 1, 2], wr: [0, 1, 1.5, 2, 2.5, 3, 4],
+  const FIT_GRID = { tr: [0, 25, 50, 75], tg: [0, 1, 2, 3], tt: [0, 1, 2], wr: [0, 0.5, 1, 2, 3], gr: [0, 5, 10, 15, 20, 25, 30],
     ob: [0, 5, 10, 15, 20], big: [0, 5, 10, 15, 20, 30], m1: [10, 25, 40, 60], m2: [20, 40, 60], m3: [15, 35, 55] };
   function listFit(only) { const L2 = ROWS.filter((r) => r.rank && EYEPOS.has(r.p) && (!only || only.has(r.p))); if (!L2.length) return null;
     let off = 0, w3 = 0; for (const r of L2) { const d = Math.abs(r.rank - EYEPOS.get(r.p)); off += d; if (d <= 3) w3++; } return { off: Math.round(100 * off / L2.length) / 100, within3: w3, n: L2.length }; }

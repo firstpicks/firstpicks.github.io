@@ -1790,7 +1790,7 @@ FS.HELP_LIST = [
   ['Overall', 'Ranked', 'Your three mode OVRs mixed equally. A mode with few games counts closer to average: 10 games count half. 70% of Overall.', ['Ranked OVR', 'Ranked skill']],
   ['Overall', 'Scoring OVR', 'Your scoring (Active) across the three modes, mixed equally.', ['Scoring overall']],
   ['Overall', 'Tournaments', 'OVR from official tournament games, worked out the same way as ranked. Newer tournaments count more. 30% of Overall, less with few tournament games.', ['Tournament OVR', 'Event score']],
-  ['Overall', '1v1 / 2v2 / 3v3', 'Your OVR in that mode, from your last 75 games in 1v1 or your last 150 in 2v2 and 3v3.', ['1v1', '2v2', '3v3', '1v1 OVR', '2v2 OVR', '3v3 OVR', 'Skill', 'Mode OVR', 'Average Mode OVR']],
+  ['Overall', '1v1 / 2v2 / 3v3', 'Your OVR in that mode, from your last 100 games in 1v1 or your last 200 in 2v2 and 3v3.', ['1v1', '2v2', '3v3', '1v1 OVR', '2v2 OVR', '3v3 OVR', 'Skill', 'Mode OVR', 'Average Mode OVR']],
   ['Overall', 'This week', 'How much your Overall OVR moved in the last 7 days.', ['7 days', 'Change in 7 days']],
   ['Overall', 'Last played', 'The date of your last ranked game.', ['Days since played']],
 
@@ -1801,7 +1801,7 @@ FS.HELP_LIST = [
   ['Mode stats', 'Feeding', 'Fuel you pass per game, with your robot\'s help taken out. Shown, but it doesn\'t count yet: FRSim has only tracked passing since Dec 1.', []],
   ['Mode stats', 'Average driver', 'Every mode OVR starts at 75, the average driver. Each step moves it up or down.', []],
   ['Mode stats', 'Capped', 'OVR stays between 40 and 99, so a little was cut off here.', []],
-  ['Mode stats', 'Results', 'OVR gained or lost for winning more or less than expected. Beating a stronger side earns more. A few games count little.', ['Result adjustment']],
+  ['Mode stats', 'Results', 'OVR gained or lost for winning more or less than expected, up to 10 either way. Beating a stronger side earns more. Easy wins and a few games count little.', ['Result adjustment']],
   ['Mode stats', 'Win strength', '2v2 and 3v3 only. Who wins, adjusted for teammates and opponents. 75 is average. Winning with a strong teammate counts less. 25% of the mode OVR.', []],
   ['Mode stats', 'Age', 'OVR lost when your games in this mode are older than usual, or gained when they\'re newer: 0.5 a day, up to 30 days. Players keep improving, so old games say less.', []],
   ['Mode stats', 'Other modes', 'OVR added or taken off to move this mode part way toward your level in the modes you play: 40% in 1v1, 60% in 2v2 and 3v3. Good drivers are good in every mode. Overall doesn\'t use this.', []],
@@ -2201,11 +2201,14 @@ FS.versus = (a, b) => {
 FS.PRED_W = { rating: 0.1, ovr: 0.9 };
 FS.OVR_LOGIT = { 1: 5.25, 2: 3.5, 3: 3.5 };
 FS.predictP = (dRating, dOvr, size) => 1 / (1 + Math.exp(-(FS.PRED_W.rating * dRating * Math.LN10 / 400 + FS.PRED_W.ovr * dOvr / FS.OVR_LOGIT[size])));
+/* What a driver with no Mode OVR and no Overall counts as: the model's UNRATED (72 since model 39; most such drivers are
+   new or rare players, and 72 predicted best on the 10-day holdout), 75 with an older model */
+FS.unrated = () => window.FP_OVR?.UNRATED ?? 75;
 /* One driver against one driver in a mode: same blend as the match predictor */
 FS.duel = (a, b, k) => {
   const ra = a[k + 'rating'], rb = b[k + 'rating']; if (ra == null || rb == null) return null;
   const dR = (ra - 8 * (a.inactivityPenalty || 0)) - (rb - 8 * (b.inactivityPenalty || 0));
-  return FS.predictP(dR, (a[k + 'skill'] ?? a.overall ?? 75) - (b[k + 'skill'] ?? b.overall ?? 75), Number(k[1]));
+  return FS.predictP(dR, (a[k + 'skill'] ?? a.overall ?? FS.unrated()) - (b[k + 'skill'] ?? b.overall ?? FS.unrated()), Number(k[1]));
 };
 
 dash.draw('compare', (el) => {
@@ -2293,8 +2296,8 @@ dash.draw('compare', (el) => {
 
 /* Alliance builder: 3v3 OVR plus chemistry (record together), with a small bonus or penalty per pair */
 // No 3v3 OVR: their Overall, like the predictor (3v3 OVR averages within 0.1 of Overall for drivers with both);
-// not on the site: average (75)
-FS.ovr3 = (p) => (p.m3_skill != null ? p.m3_skill : p.overall ?? 75);
+// not on the site: the model's value for an unrated driver (FS.unrated)
+FS.ovr3 = (p) => (p.m3_skill != null ? p.m3_skill : p.overall ?? FS.unrated());
 FS.chem = (a, b) => {
   const m = FS.together(a, b);
   if (!m || m.games < 5) return { bonus: 0, text: 'no games together' };
@@ -2898,12 +2901,12 @@ FS.lookup = (name, manual) => {
   const lc = name.trim().toLowerCase();
   const p = P.find((x) => x.player.toLowerCase() === lc);
   const t = T.find((x) => x.player.toLowerCase() === lc);
-  let rating = null, src = '', skill = 75, strength = null, pen = 0;
+  let rating = null, src = '', skill = FS.unrated(), strength = null, pen = 0;
   if (p) {
     pen = p.inactivityPenalty || 0;
     if (p[k + 'rating'] != null && p[k + 'games'] >= 5) { rating = p[k + 'rating']; src = FS.pmode + 'v' + FS.pmode + ' rating'; }
     else { rating = Math.max(p.m1_rating || 0, p.m2_rating || 0, p.m3_rating || 0); src = 'best rating in another mode'; }
-    skill = p[k + 'skill'] ?? p.overall ?? 75;
+    skill = p[k + 'skill'] ?? p.overall ?? FS.unrated();
     strength = p[k + 'strength'];
   }
   if (manual) { rating = manual; src = 'your rating'; }

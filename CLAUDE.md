@@ -115,7 +115,26 @@ and EinSteiner3 win more often against the same lineups. Holdout (10 days) error
 right for both, loss 0.3557 -> 0.3650; ranked-board list agreement 75.6% for both, places off 9.7 -> 8.9 (top 27 22). Overall:
 BossCamp 92.0, EinSteiner3 91.4, David 91.1. Tried on model 37 and not shipped (David stayed #1 overall in each): sharpening 2,
 feeding on, `AGE_PENALTY` 0.75, team active/inactive 70/30, `RESULT_SCALE` 55, a per-day level prior. Mode cards show each
-part's share of the mode OVR (45 / 30 / 25 in team modes), as the How page does.
+part's share of the mode OVR (45 / 30 / 25 in team modes), as the How page does. Model 39 (the David + Tommy council, on top of
+model 38's owner calls, on branch `merged-model-39`): both models were run on one bench (lab/bench on this PC: the same 90,167
+games, names, renames and leaver rule; next-day holdout over Nov 22 - Dec 1, 52,464 games; backtest; split-half list check;
+the bench copies matched ovr.js model 36 and the lab page exactly). The biggest finding: a driver the model hadn't rated (under
+5 games in a mode) counted as 75, the average board driver, and thin parts were pulled toward it, though most players are far
+weaker. Now every driver in the games is rated (`rankedModes` rates everyone, `players` only says whose values are written),
+from 1 game (`RATE_MIN_GAMES`), so the 75 scale is set by all rated drivers, and the site's predictor counts a driver with no
+Mode OVR as `UNRATED` 72. Tommy's capped opponent and teammate bonus replaces the result adjustment in ranked play
+(`OPP_BONUS` 10, `OPP_SPREAD` 8, `OPP_PULL` 10, lopsided games count less; tournaments keep `RESULT_SCALE`), and a game where
+one side scored under `DEAD_POINTS` 100 a driver counts for the result only. Re-tuned together: `RANKED_WINDOW` 100 / 200,
+`BORROW` 0.5 / 0.7, `PART_PULL` 3. Win strength's scale comes from drivers with `MODE_MIN_GAMES` games in the fit: with
+everyone rated, one-off drivers sit near 0 and squeezed it (Jest_controller #1, list 72%). Bench numbers (model 38 -> 39):
+holdout error 0.6176 -> 0.5405, right 66.2% -> 72.2% (2v2+3v3 0.5792 -> 0.5043; games with a top-30 driver 0.4483 -> 0.4101;
+games between board drivers 0.5922 -> 0.5815), better on all 10 days; backtest (1,015 archive games after last-full's 22:20
+Dec 1) 781 -> 802.5 right, loss 0.5109 -> 0.4422; list agreement 82.3% -> 79.0% (places off 6.3 -> 8.8). Win strength at 0
+would predict a little better (0.5393, list 80.0%); 25% is kept as the owner's call. Tried and not kept: Season 2 only
+(+0.028), Tommy's inactivity ramp, win-rate, top-30 and track-record bonuses, blocks, defense weighted by opponent
+strength, Tommy's 99 scale, his mode mix, tournaments as games, 1v1 50/50, the FRSim rating (+10 made it worse). The tests were
+run in a browser on this PC (no Node here): 54 pass, and the feed-cache test needs Node. The saved data still holds model 38's
+numbers until `rescore.js` runs.
 
 ## Branches
 - `main` is the live site. A bot commits "Data update" about every 30 minutes. Only workflow and collector-infrastructure

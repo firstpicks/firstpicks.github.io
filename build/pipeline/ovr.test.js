@@ -302,7 +302,7 @@ test('model 30/31: a mode OVR loses 0.5 a day of its games\' average age past th
 });
 
 test('model 32: each mode OVR leans toward the driver\'s level in the modes they play, and Ranked OVR is built from the modes\' own OVRs', () => {
-  assert.deepEqual(OVR.BORROW, { '1v1': 0.4, '2v2': 0.6, '3v3': 0.6 });
+  assert.deepEqual(OVR.BORROW, { '1v1': 0.5, '2v2': 0.7, '3v3': 0.7 });   // 0.4 / 0.6 until model 39
   const day = 864e5, now = 100 * day, games = [];
   // Ace scores well in 1v1 and plays an even 2v2 record; the 2v2 OVR leans toward Ace's Ranked OVR
   for (let i = 0; i < 30; i++) {
@@ -357,15 +357,15 @@ test('model 13: the FRSim rating plays no part in OVR', () => {
 });
 
 test('model 13: a part from few games sits near average, by game count, not by how old the games are', () => {
-  assert.equal(OVR.PART_PULL, 5);
+  assert.equal(OVR.PART_PULL, 3);   // 5 until model 39
   const drivers = ['A', 'B', 'C', 'D', 'E', 'F'].map((name, i) => ({ name, actions: { points: { avg: i ? 500 + 20 * i : 800, n: 5, weight: 5 } } }));
   const fresh = OVR.rateMode('1v1', drivers, []).get('a');
   // A small recency weight (from an older formula) doesn't change it: the count is what counts
   const old = OVR.rateMode('1v1', drivers.map((d) => ({ ...d, actions: { points: { ...d.actions.points, weight: 0.3 } } })), []).get('a');
   near(old.actions.points.raw, fresh.actions.points.raw);
-  // 5 games with a pull of 5: halfway from 75 to the measurement; 45 games: nine tenths of the way
+  // 5 games keep 5 / (5 + PART_PULL) of the way from 75 to the measurement; 45 games keep 45 / (45 + PART_PULL)
   const many = OVR.rateMode('1v1', drivers.map((d) => ({ ...d, actions: { points: { ...d.actions.points, n: 45 } } })), []).get('a');
-  near((fresh.actions.points.raw - 75) / (many.actions.points.raw - 75), (5 / 10) / (45 / 50));
+  near((fresh.actions.points.raw - 75) / (many.actions.points.raw - 75), (5 / (5 + OVR.PART_PULL)) / (45 / (45 + OVR.PART_PULL)));
 });
 
 test('model 22: older ranked games count less (half every 21 days); tournaments halve every 7 days', () => {
@@ -459,11 +459,11 @@ test('a mode with no measured games gets no score, even with a rating', () => {
   assert.equal(players[0].rankedOverall, OVR.round((miss + (m2 - miss) * 6 / 16 + 2 * miss) / 3));
 });
 
-test('each driver counts only their last 75 games in 1v1 and last 150 in 2v2 and 3v3', () => {
-  assert.deepEqual(OVR.RANKED_WINDOW, { '1v1': 75, '2v2': 150, '3v3': 150 });
+test('each driver counts only their last 100 games in 1v1 and last 200 in 2v2 and 3v3', () => {
+  assert.deepEqual(OVR.RANKED_WINDOW, { '1v1': 100, '2v2': 200, '3v3': 200 });   // 75 / 150 in models 23-38
   const n1 = OVR.RANKED_WINDOW['1v1'], nt = OVR.RANKED_WINDOW['2v2'];
   // Hot and Steady play the same recent games (600 against the same opponents); Hot also had 30 older games at 1000.
-  // Only each driver's last 75 count, so the old streak doesn't lift Hot above Steady.
+  // Only each driver's last n1 count, so the old streak doesn't lift Hot above Steady.
   const games = [], pool = ['P1', 'P2', 'P3', 'P4'];
   const play = (driver, points, at, opp) => games.push({ id: driver + at, mode: '1v1', A: [driver], B: [opp], y: points > 600 ? 1 : 0.5, score: [points, 600], at });
   for (let i = 0; i < 30; i++) play('Hot', 1000, 1000 + i, pool[i % 4]);
@@ -481,11 +481,11 @@ test('each driver counts only their last 75 games in 1v1 and last 150 in 2v2 and
   assert.equal(hot.m1_pointsAdjustedN, n1);
   near(hot.m1_pointsScore, steady.m1_pointsScore, 0.6);
   near(hot.m1_skill, steady.m1_skill, 0.6);
-  // Team modes keep 150
+  // Team modes keep nt
   const team = [];
-  for (let i = 0; i < 180; i++) team.push({ id: 't' + i, mode: '2v2', A: ['T1', 'T2'], B: ['T3', 'T4'], y: 1, score: [700, 600], at: i });
+  for (let i = 0; i < nt + 30; i++) team.push({ id: 't' + i, mode: '2v2', A: ['T1', 'T2'], B: ['T3', 'T4'], y: 1, score: [700, 600], at: i });
   assert.equal(OVR.recentWindows(team, '2v2', nt).get('t1').size, nt);
-  const four = ['T1', 'T2', 'T3', 'T4'].map((player) => ({ player, m2_games: 180, m2_rating: 1200 }));
+  const four = ['T1', 'T2', 'T3', 'T4'].map((player) => ({ player, m2_games: nt + 30, m2_rating: 1200 }));
   OVR.applyRanked(four, team, 200);
   assert.equal(four[0].m2_resultGames, nt);
 });
@@ -983,4 +983,68 @@ test('a game saved without a score takes it from the archive or the feed, lined 
   assert.equal(OVR.attachFeedStats(f, { id: 'g1', m: '2v2', s: [400, 800],
     d: [['c', 'r', 254, 200, 1, null], ['d', 'r', 254, 200, 1, null], ['a', 'b', 254, 500, 1, null], ['b', 'b', 254, 300, 1, null]] }), true);
   assert.deepEqual(f.score, [800, 400]);
+});
+
+test('model 39: the opponent and teammate bonus pays more for beating a stronger lineup, is capped, and skips ties', () => {
+  assert.equal(OVR.OPP_BONUS, 10);
+  // Starting OVRs come from points: Strong 900, Weak 400, Up and Down 650, and a field around them for the scale
+  const pts = { Strong: 900, Weak: 400, Up: 650, Down: 650, F1: 600, F2: 620, F3: 640, F4: 660, F5: 680 };
+  const drivers = Object.entries(pts).map(([name, avg]) => ({ name, actions: { points: { avg, n: 50, weight: 50 } } }));
+  const games = [];
+  for (let i = 0; i < 10; i++) { games.push({ id: 'u' + i, A: ['Up'], B: ['Strong'], y: 1, at: 1 }); games.push({ id: 'd' + i, A: ['Down'], B: ['Weak'], y: 1, at: 1 }); }
+  const rows = OVR.rateMode('1v1', drivers, games, { oppBonus: true });
+  assert.ok(rows.get('up').adjustment > rows.get('down').adjustment && rows.get('down').adjustment > 0, rows.get('up').adjustment + ' vs ' + rows.get('down').adjustment);
+  assert.ok(rows.get('strong').adjustment < 0);
+  // 200 straight wins are worth no more than OPP_BONUS
+  const streak = [];
+  for (let i = 0; i < 200; i++) streak.push({ id: 's' + i, A: ['F1'], B: ['F2'], y: 1, at: 1 });
+  const capped = OVR.rateMode('1v1', drivers, streak, { oppBonus: true });
+  assert.ok(capped.get('f1').adjustment > 0 && capped.get('f1').adjustment <= OVR.OPP_BONUS && capped.get('f2').adjustment >= -OVR.OPP_BONUS);
+  // A tie earns nothing
+  assert.equal(OVR.rateMode('1v1', drivers, [{ id: 't', A: ['F1'], B: ['F2'], y: 0.5, at: 1 }], { oppBonus: true }).get('f1').adjustment, 0);
+  // Lopsided games count less: full weight up to 80% expected, 5% at 95% and above
+  assert.equal(OVR.gameWeight(0.6), 1); assert.equal(OVR.gameWeight(0.8), 1); assert.equal(OVR.gameWeight(0.99), 0.05);
+});
+
+test('model 39: a game where one side scored almost nothing counts for the result, not for scoring', () => {
+  assert.equal(OVR.DEAD_POINTS, 100);
+  const dead = { id: 'dead', mode: '2v2', A: ['a', 'b'], B: ['c', 'd'], y: 1, score: [700, 150], at: 1 };
+  const live = { id: 'live', mode: '2v2', A: ['a', 'b'], B: ['c', 'd'], y: 1, score: [700, 500], at: 1 };
+  assert.equal(OVR.deadGame(dead, 2), true);
+  assert.equal(OVR.deadGame(live, 2), false);
+  assert.equal(OVR.scoreRows([dead], '2v2', () => 1).length, 0);
+  assert.equal(OVR.scoreRows([live], '2v2', () => 1).length, 2);
+  // The result still counts
+  const rows = OVR.rateMode('2v2', ['a', 'b', 'c', 'd'].map((name) => ({ name, actions: {} })), [dead], { oppBonus: true });
+  assert.equal(rows.get('a').games, 1);
+  assert.ok(rows.get('a').adjustment > 0 && rows.get('c').adjustment < 0);
+});
+
+test('model 39: every driver in the games is rated, so a driver\'s values don\'t depend on who else is asked for', () => {
+  const names = ['A', 'B', 'C', 'D', 'E', 'F'], games = [];
+  for (let i = 0; i < 60; i++) games.push({ id: 'g' + i, mode: '1v1', A: [names[i % 6]], B: [names[(i + 1 + (i % 4)) % 6]], y: i % 3 ? 1 : 0, score: [520 + 30 * (i % 6), 560], at: 1000 + i });
+  const one = [{ player: 'A' }], all = names.map((player) => ({ player }));
+  OVR.applyRanked(one, games, 5000);
+  OVR.applyRanked(all, games, 5000);
+  for (const f of ['m1_skill', 'm1_pointsScore', 'm1_stopsScore', 'rankedOverall']) assert.equal(one[0][f], all[0][f], f);
+  // A single game in a mode gives a mode OVR
+  assert.equal(OVR.RATE_MIN_GAMES, 1);
+  const withNew = [...names, 'New'].map((player) => ({ player }));
+  OVR.applyRanked(withNew, [...games, { id: 'solo', mode: '1v1', A: ['New'], B: ['A'], y: 0, score: [300, 700], at: 4000 }], 5000);
+  assert.ok(withNew[6].m1_skill != null);
+  // A driver with no Mode OVR counts as UNRATED in the site's predictor
+  assert.equal(OVR.UNRATED, 72);
+});
+
+test('model 39: win strength\'s scale comes from drivers with a mode board\'s games, so one-off drivers don\'t squeeze it', () => {
+  const regulars = ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8'], games = [];
+  for (let i = 0; i < 120; i++) { const r = (k) => regulars[(i * 3 + k) % 8];
+    games.push({ id: 'r' + i, mode: '2v2', A: [r(0), r(1)], B: [r(2), r(5)], y: (i % 5) < 3 ? 1 : 0, score: [650, 600], at: 1000 + i }); }
+  // Thirty one-game drivers who never meet the regulars
+  const oneOffs = Array.from({ length: 30 }, (_, i) => ({ id: 'o' + i, mode: '2v2', A: ['N' + 4 * i, 'N' + (4 * i + 1)], B: ['N' + (4 * i + 2), 'N' + (4 * i + 3)], y: i % 2, score: [600, 590], at: 900 + i }));
+  const winOvr = (list) => { const players = [...new Set(list.flatMap((g) => [...g.A, ...g.B]))].map((player) => ({ player }));
+    OVR.applyRanked(players, list, 5000); return players.find((p) => p.player === 'R1').m2_winOvr; };
+  const alone = winOvr(games);
+  assert.ok(alone != null);
+  assert.equal(winOvr([...games, ...oneOffs]), alone);
 });

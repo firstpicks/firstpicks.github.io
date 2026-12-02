@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,200..900&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=202612022140">
+  <link rel="stylesheet" href="css/style.css?v=202612021652">
 </head>
 <body>
 <div class="fs">
@@ -453,16 +453,16 @@
     var C = window.FP_SEASONS = {"current":"2","withData":["1","2"],"seasons":[{"id":"1","name":"Season 1","status":"ended","ranks":"s1","start":null,"ends":null,"ended":"2026-11-28"},{"id":"2","name":"Season 2","status":"live","ranks":"s2","start":"2026-11-28","ends":"2026-12-12","ended":null}]};
     // Seasons are no longer shown apart: every season with data is loaded and js/seasons.js combines them into one ranking
     window.FP_SEASON_SEL = { id: 'all', ids: C.withData, prev: null };
-    C.withData.forEach(function (id) { ['players','robots','teammates','rivals','tournament','events','playerEvents','excluded','eventQuals','eventPlayoffs','meta','history'].forEach(function (s) { document.write('<script src="seasons/' + id + '/' + s + '.js?v=202612022140"><\/script>'); }); });
+    C.withData.forEach(function (id) { ['players','robots','teammates','rivals','tournament','events','playerEvents','excluded','eventQuals','eventPlayoffs','meta','history'].forEach(function (s) { document.write('<script src="seasons/' + id + '/' + s + '.js?v=202612021652"><\/script>'); }); });
   })();
   </script>
-  <script src="js/aliases.js?v=202612022140"></script>
-  <script src="pipeline/ovr.js?v=202612022140"></script>
-  <script src="js/seasons.js?v=202612022140"></script>
-  <script src="js/predictions.js?v=202612022140"></script>
-  <script src="js/config.js?v=202612022140"></script>
-  <script src="js/runtime.js?v=202612022140"></script>
-  <script src="js/app.js?v=202612022140"></script>
+  <script src="js/aliases.js?v=202612021652"></script>
+  <script src="pipeline/ovr.js?v=202612021652"></script>
+  <script src="js/seasons.js?v=202612021652"></script>
+  <script src="js/predictions.js?v=202612021652"></script>
+  <script src="js/config.js?v=202612021652"></script>
+  <script src="js/runtime.js?v=202612021652"></script>
+  <script src="js/app.js?v=202612021652"></script>
   <script>FP_START();</script>
 </body>
 </html>

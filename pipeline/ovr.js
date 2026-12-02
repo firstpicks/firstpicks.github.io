@@ -39,7 +39,12 @@
   // setting here (rankedWeight, WIN_WEIGHT, EXPECT_SHARP, inactiveSplit) and can come back by changing it.
   // 38 (the owner: David shouldn't be #1): win strength is back in 2v2 and 3v3 at 25% (WIN_WEIGHT). David's ranked lead
   // came from team-mode points and defense, while BossCamp and EinSteiner3 win more often against the same lineups.
-  const VERSION = 38;
+  // 39 (the David + Tommy council, on top of model 38's owner calls): every driver in the games is rated, from 1 game, so
+  // the 75 scale is set by all rated drivers, not just the board (a driver the model hadn't rated counted as an average
+  // board driver, though most are far weaker). Tommy's capped opponent and teammate bonus replaces the result adjustment
+  // in ranked play. A game where one side scored almost nothing counts for the result only. Windows 100 / 200, borrowing
+  // 0.5 / 0.7, the few-game pull 3 games, and win strength's scale comes from drivers with a mode board's 20 games.
+  const VERSION = 39;
   const MODES = [['1v1', 'm1_'], ['2v2', 'm2_'], ['3v3', 'm3_']];
   const rankedModeWeights = { '1v1': 1 / 3, '2v2': 1 / 3, '3v3': 1 / 3 };
   // Ranked share of Overall; tournaments get the rest. 0.70 until model 26, 1 (no tournaments) in models 26-36, 0.70 again
@@ -53,14 +58,38 @@
   // Tournaments are the exception (model 19): every tournament counts, and its weight halves every 7 days, so the latest
   // one leads without the others dropping out.
   const TOURNAMENT_HALF_LIFE = 7;
-  // How many games a measured part needs before it counts as much as the average (75) it starts from
-  const PART_PULL = 5;
+  // How many games a measured part needs before it counts as much as the average (75) it starts from. 5 until model 39;
+  // 3 since (the council's joint re-tune, with every driver rated: holdout -0.0020 together with the windows, borrowing and
+  // win strength settings, the same on odd and even days)
+  const PART_PULL = 3;
+  // A mode is rated from this many games in the driver's window (5 until model 39). Rating everyone from 1 game puts the
+  // 75 scale on all rated drivers and gives new drivers a value instead of the board average: holdout -0.0021, 8 of 10 days.
+  const RATE_MIN_GAMES = 1;
   // Results: OVR points for winning more than expected against those opponents with those teammates
   const RESULT_SCALE = 35;
   // Games of results needed before the result adjustment reaches half its full size. 8 until model 27; at 8 a 14-6 run
   // over two days (Sumone, 1v1) was worth +5.9 and put drivers with 11-20 games in the 1v1 top 5. 40 (with CLIP) improved
   // next-day predictions (0.5811 -> 0.5752) and the backtest (3349 -> 3358).
+  // Since model 39 RESULT_SCALE and RESULT_PULL are used by tournaments only; ranked play uses OPP_BONUS below.
   const RESULT_PULL = 40;
+  // Opponents and teammates in ranked play (model 39, Tommy's way): a game's expected result comes from the two lineups'
+  // average OVR (OPP_SPREAD OVR points per logit), each driver earns won - expected, lopsided games count less (full
+  // weight up to 80% expected, 5% at 95%+), and the total is worth up to +-OPP_BONUS: OPP_BONUS x (2 x earned /
+  // (weight + OPP_PULL)), capped at +-1. Worked out OPP_PASSES times so OVRs and expected results settle together. Beat
+  // the sharpened result adjustment alone (holdout -0.0055) and again on the all-driver scale (-0.0015, 7 of 10 days;
+  // board-vs-board games -0.0050); sizes 5-15 tie, 20 does worse.
+  const OPP_BONUS = 10;
+  const OPP_SPREAD = 8;
+  const OPP_PULL = 10;
+  const OPP_PASSES = 4;
+  const gameWeight = (expected) => Math.max(0.05, Math.min(1, 1 - 0.95 * (expected - 0.8) / 0.15));
+  // A game where one side scored under this many points a driver (someone AFK or gone) counts for the result, not for
+  // scoring, defense or feeding (model 39, Tommy's rule): holdout -0.0013 on the all-driver scale, 8 of 10 days.
+  const DEAD_POINTS = 100;
+  const deadGame = (g, size) => validScore(g.score) && Math.min(g.score[0], g.score[1]) < DEAD_POINTS * size;
+  // What a driver with no Mode OVR counts as in a game prediction (the site's predictor). 75 until model 39; most such
+  // drivers are new or rare players, and 72 predicted best on the 10-day holdout (68: +0.0062, 76: +0.0052).
+  const UNRATED = 72;
   // How hard the scoring and defense fit pulls a driver toward average (in games), and the robot effects. Scoring: with
   // each driver's own points known in nearly every team game (model 16), a firmer pull costs nothing in a test that
   // replays every real lineup with known values (teammate leak stays about 0) and agrees better with top drivers' list.
@@ -92,7 +121,8 @@
   // games are a noisy read of a driver, and their level in the other modes predicts that mode's results too. Ranked OVR
   // is built from each mode's own OVR (ownSkill), so Overall doesn't move. Since model 35 a missing mode doesn't pull
   // (Ranked OVR, the target until then, holds missing modes near 75) and a mode from few games pulls little.
-  const BORROW = { '1v1': 0.4, '2v2': 0.6, '3v3': 0.6 };
+  // 0.4 / 0.6 until model 39; 0.5 / 0.7 since (the council's joint re-tune).
+  const BORROW = { '1v1': 0.5, '2v2': 0.7, '3v3': 0.7 };
   const AGE_PENALTY = 0.5;
   const AGE_CAP = 30;
   // Since model 31 the age counts from the mode's typical age (center, the median over the mode's board drivers), so the
@@ -104,8 +134,8 @@
   const FEED_PULL = 10;
   // Each driver's ranked OVR in a mode uses only their most recent games there: 75 in 1v1, 150 in 2v2
   // and 3v3 (model 23, tuned with the backtest; the owner's spec was 50 / 70), counted back from now, from any season. Older games still help rate the other drivers in them, with this
-  // driver's current values.
-  const RANKED_WINDOW = { '1v1': 75, '2v2': 150, '3v3': 150 };
+  // driver's current values. 100 / 200 since model 39 (the council's joint re-tune; 50 everywhere did worse).
+  const RANKED_WINDOW = { '1v1': 100, '2v2': 200, '3v3': 200 };
   // The owner's spec: active contribution (scoring) and inactive contribution (what a driver does while their hub is
   // inactive: defense and feeding) weigh 50/50 in 1v1 and 60/40 in 2v2 and 3v3. Model 33 (the owner: "change what u see
   // fit"): 1v1 is 60/40 too. Holdout (10 days) 1v1 error 0.5977 -> 0.5941; 70/30 0.6025 and 80/20 0.6172 did worse.
@@ -300,7 +330,7 @@
   function scoreRows(games, mode, weightOf, windows) {
     const size = Number(mode[0]), rows = [], seen = new Set();
     for (const g of games) {
-      if (!g.id || seen.has(g.id) || !completeGame(g, size) || !validScore(g.score)) continue;
+      if (!g.id || seen.has(g.id) || !completeGame(g, size) || !validScore(g.score) || deadGame(g, size)) continue;
       const w = weightOf(g);
       if (!(w > 0)) continue;
       seen.add(g.id);
@@ -471,7 +501,7 @@
   function feedingModel(games, mode, weightOf, windows) {
     const size = Number(mode[0]), rows = [], seen = new Set();
     for (const g of games) {
-      if (!g.id || seen.has(g.id) || !Array.isArray(g.playerFed) || !completeGame(g, size)) continue;
+      if (!g.id || seen.has(g.id) || !Array.isArray(g.playerFed) || !completeGame(g, size) || deadGame(g, size)) continue;
       const w = weightOf(g);
       if (!(w > 0)) continue;
       seen.add(g.id);
@@ -592,7 +622,7 @@
         startingOvr, residual: 0, expected: 0, games: 0, weight: 0, atSum: 0, atN: 0 });
     }
 
-    const seen = new Set();
+    const seen = new Set(), counted = [];
     for (const game of games) {
       if (!game.id || seen.has(game.id) || !completeGame(game, Number(mode[0]))) continue;
       seen.add(game.id);
@@ -600,6 +630,8 @@
       const weight = recency(game.at, timing.asOf, timing.halfLife ?? RANKED_HALF_LIFE);
       const averageStrength = (side) => mean(side.map((n) => strength.get(n) ?? neutral));
       const pA = timing.expected ? timing.expected(game) : 1 / (1 + Math.exp((averageStrength(b) - averageStrength(a)) / 10));
+      // (the opponent bonus needs each game's lineups and whose window it is in)
+      if (timing.oppBonus) counted.push({ a, b, y: game.y, wa: a.map((n) => inWindow(timing.windows, n, game.id)), wb: b.map((n) => inWindow(timing.windows, n, game.id)) });
       for (const [side, result, expected] of [[a, game.y, pA], [b, 1 - game.y, 1 - pA]]) {
         for (const name of side) {
           const row = rows.get(name);
@@ -615,17 +647,45 @@
     for (const row of rows.values()) {
       row.adjustment = row.weight ? round(RESULT_SCALE * row.residual / (row.weight + RESULT_PULL)) : null;
       row.expected = row.weight ? round(100 * row.expected / row.weight) : null;
+    }
+    // Ranked play since model 39: the opponent and teammate bonus (OPP_BONUS) replaces the result adjustment. Each game
+    // counts for the drivers whose window holds it; a driver with no starting OVR counts as 75 in the lineups.
+    if (timing.oppBonus) {
+      const base = (n) => { const r = rows.get(n); return r && r.startingOvr != null ? r.startingOvr : neutral; };
+      let adj = new Map();
+      for (let pass = 0; pass < OPP_PASSES; pass++) {
+        const level = (n) => base(n) + (adj.get(n) || 0), earned = new Map(), weight = new Map();
+        for (const g of counted) {
+          if (g.y === 0.5) continue;
+          const e = 1 / (1 + Math.exp(-(mean(g.a.map(level)) - mean(g.b.map(level))) / OPP_SPREAD)), w = gameWeight(Math.max(e, 1 - e));
+          for (const [side, inWin, won, expected] of [[g.a, g.wa, g.y, e], [g.b, g.wb, 1 - g.y, 1 - e]]) side.forEach((n, i) => {
+            if (!inWin[i] || !rows.has(n)) return;
+            earned.set(n, (earned.get(n) || 0) + w * (won - expected)); weight.set(n, (weight.get(n) || 0) + w);
+          });
+        }
+        const next = new Map();
+        for (const [n, s] of earned) next.set(n, OPP_BONUS * Math.max(-1, Math.min(1, 2 * s / (weight.get(n) + OPP_PULL))));
+        adj = next;
+      }
+      for (const [n, row] of rows) row.adjustment = row.weight ? round(adj.get(n) || 0) : null;
+    }
+    for (const row of rows.values()) {
       if (row.startingOvr == null && row.games) row.startingOvr = neutral;
       // A mode needs something measured: an action or a result
       const measured = row.action != null || row.games > 0;
       row.ovr = row.startingOvr == null || !measured ? null : round(bounded(row.startingOvr + (row.adjustment ?? 0)));
       row.startingOvr = round(row.startingOvr);
     }
-    // Team modes: mix in win strength, on the OVR scale over the drivers rated here
+    // Team modes: mix in win strength, on the OVR scale. Since model 39 the scale comes from drivers with a mode board's
+    // MODE_MIN_GAMES games in the fit: with everyone rated, drivers with few games sit near 0 (the fit's pull) and would
+    // squeeze the spread, so the best drivers' win strength ran far above 99 (Jest_controller was #1, list 72%; with the
+    // 20-game scale the list is back to 79% and the holdout is 0.5405 vs 0.5418).
     const share = timing.win ? WIN_WEIGHT[mode] || 0 : 0;
     if (share > 0) {
-      const named = drivers.map((d) => [key(d.name), timing.win.get(key(d.name))]).filter(([, w]) => w);
-      const scale = standardize(named.map(([, w]) => w.theta), 0.05);
+      const named = drivers.map((d) => [key(d.name), timing.win.get(key(d.name)), d]).filter(([, w]) => w);
+      const refNamed = timing.reference ? named.filter(([, , d]) => timing.reference(d)) : named;
+      const pool = refNamed.length >= 5 ? refNamed : named, played = pool.filter(([, w]) => w.games >= MODE_MIN_GAMES);
+      const scale = standardize((played.length >= 5 ? played : pool).map(([, w]) => w.theta), 0.05);
       for (const [name, w] of named) {
         const row = rows.get(name);
         row.winOvr = round(scale(w.theta));
@@ -637,6 +697,12 @@
 
   function rankedModes(players, games, asOf) {
     const plain = {};
+    // Since model 39 every driver in the games is rated (not only the drivers asked for), so the 75 / 10 scale is set by
+    // all rated drivers; players only says whose values are written out
+    const everyone = [];
+    { const seenIds = new Set(); const add = (id) => { if (!seenIds.has(id)) { seenIds.add(id); everyone.push(id); } };
+      for (const p of players) add(key(p.player));
+      for (const g of games) for (const n of [...(g.A || []), ...(g.B || [])]) if (typeof n === 'string') add(key(n)); }
     for (const [mode] of MODES) {
       const size = Number(mode[0]);
       const modeGames = games.filter((g) => g.mode === mode && completeGame(g, size));
@@ -649,7 +715,7 @@
       if (mode === '1v1' || !(XDEF_PULL > 0)) return null;
       const t = new Map(), acc = new Map();
       for (const [other] of MODES) { if (other === mode) continue; const m = plain[other].model; if (!m) continue;
-        for (const p of players) { const id = key(p.player); const d = m.driver(id)?.stops; if (!d || !d.n) continue;
+        for (const id of everyone) { const d = m.driver(id)?.stops; if (!d || !d.n) continue;
           const a = acc.get(id) ?? [0, 0]; a[0] += d.avg * d.n; a[1] += d.n; acc.set(id, a); } }
       for (const [id, [s, n]] of acc) t.set(id, XDEF_RHO * s / n);
       return t;
@@ -660,18 +726,22 @@
       const targets = targetsFor(mode);
       const model = targets ? clippedModel(rows, { low: true }, targets) : plain[mode].model;
       const feeding = feedingModel(modeGames, mode, weightOf, windows);
-      // 5+ games in the mode, from any season: this season's record or the games in hand (the window holds up to 50 / 70)
-      const drivers = players.filter((p) => p[k + 'games'] >= 5 || (windows.get(key(p.player))?.size || 0) >= 5).map((p) => {
-        const id = key(p.player);
+      // Every driver with RATE_MIN_GAMES games in their window here (any season), and every asked-for driver with 5+ games
+      // in this season's record; the asked-for drivers first, then everyone else in the games
+      const drivers = [], taken = new Set();
+      const add = (id, name) => {
+        if (taken.has(id)) return; taken.add(id);
         const fit = model?.driver(id), fed = feeding?.driver(id);
         const actions = {};
         if (fit?.points) actions.points = fit.points;
         if (fit?.stops) actions.stops = fit.stops;
         if (fed) actions.feeds = { avg: fed.avg, n: fed.n, weight: fed.weight };
-        return { name: p.player, actions };
-      });
+        drivers.push({ name, actions });
+      };
+      for (const p of players) { const id = key(p.player); if (p[k + 'games'] >= 5 || (windows.get(id)?.size || 0) >= RATE_MIN_GAMES) add(id, p.player); }
+      for (const [id, ids] of windows) if (ids.size >= RATE_MIN_GAMES) add(id, id);
       return [k, { model, feeding, rated: rateMode(mode, drivers, modeGames, {
-        asOf, halfLife: RANKED_HALF_LIFE, windows,
+        asOf, halfLife: RANKED_HALF_LIFE, windows, oppBonus: OPP_BONUS > 0,
         expected: model ? (g) => sharpen(model.winChance(g)) : null,
         win: WIN_WEIGHT[mode] > 0 ? winStrength(modeGames, mode, windows, weightOf) : null
       }) }];
@@ -880,7 +950,8 @@
     PART_PULL, FEED_PULL, RESULT_PULL, CLIP, MODE_MIN_GAMES, modeGames, OVERALL_MIN_GAMES, scoredGames, recentWindows, scoringOverall,
     actionShares, inactiveSplit, actionWeights, observed, validScore, completeGame, archiveGame, feedGame, fillScore, attachFeedStats, likelyRanked, REMATCH_MINUTES, robotId, scoreRows, scoringModel,
     feedingModel, rateMode, applyRanked, carriedDrivers, WIN_WEIGHT, EXPECT_SHARP, sharpen, XDEF_RHO, XDEF_PULL, ELITE_DEF, eliteInactive,
-    rankPositions, rankedOverall, modeCounts, playedLevel, overall, tournamentBlend, archivedScale, weighted, round, recency };
+    rankPositions, rankedOverall, modeCounts, playedLevel, overall, tournamentBlend, archivedScale, weighted, round, recency,
+    RATE_MIN_GAMES, OPP_BONUS, OPP_SPREAD, OPP_PULL, OPP_PASSES, gameWeight, DEAD_POINTS, deadGame, UNRATED };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else globalThis.FP_OVR = api;
 })();

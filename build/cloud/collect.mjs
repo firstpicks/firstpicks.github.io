@@ -22,7 +22,7 @@ const eventReplayCache = [];
 for (const kind of ['light', 'full']) {
   try {
     const prior = JSON.parse(readFileSync(join(pipe, 'last-' + kind + '.json'), 'utf8').replace(/^\uFEFF/, ''));
-    if (mode === 'full' && kind === 'full') replayCache = (prior.games || []).filter((g) => g.teamPoints || g.playerBlocks);
+    if (mode === 'full' && kind === 'full') replayCache = (prior.games || []).filter((g) => g.playerBlocks);
     eventReplayCache.push(...(prior.eventScoreSamples || []));
   } catch (error) {
     log('Ranked replay cache unavailable:', error.message);

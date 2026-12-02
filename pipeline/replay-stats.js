@@ -1,10 +1,9 @@
-/* Reads the public Rebuilt replay header without downloading the frame data. */
+/* Reads the public Rebuilt replay header without downloading the frame data, and the per-driver points of tournament games. */
 (() => {
   const OVR = typeof module === 'object' && module.exports ? require('./ovr') : globalThis.FP_OVR;
   const MAX_HEADER = 6 * 1024 * 1024;
   const PREFIX = 9;
   const MAX_SKEW = 1000;
-  const teamModes = new Set(['2v2', '3v3']);
   const number = (v) => Number.isFinite(v) && v >= 0;
   const names = (list) => (list || []).map((p) => typeof p === 'string' ? p : p?.name);
   const sorted = (side) => side.map((n) => n.toLowerCase()).sort();
@@ -78,110 +77,6 @@
       robots: lineup.flatMap((p) => OVR.robotId(p.team) ? [[p.name, OVR.robotId(p.team)]] : []) };
   }
 
-  function rankedReports(games, profiles) {
-    const byId = new Map(games.map((g) => [g.id, g]));
-    const reports = [];
-    for (const [name, p] of Object.entries(profiles)) {
-      for (const r of p?.rebuiltRanked?.recent || []) {
-        const g = byId.get(r.game);
-        if (!g || r.forfeit || r.mode !== g.mode || r.at !== g.at || !validScore(r.score) ||
-          (r.alliance !== 'red' && r.alliance !== 'blue')) continue;
-        const mine = [name, ...names(r.mates)], opponents = names(r.opponents);
-        const first = sameSide(mine, g.A) && sameSide(opponents, g.B);
-        if (!first && !(sameSide(mine, g.B) && sameSide(opponents, g.A))) continue;
-        const result = { win: 1, draw: 0.5, loss: 0 }[r.outcome];
-        if (result == null || (first ? result : 1 - result) !== g.y) continue;
-        const score = first ? r.score : r.score.slice().reverse();
-        if (g.score != null && !sameScore(score, g.score)) continue;
-        reports.push({ name, p, r, first, score });
-      }
-    }
-    return reports;
-  }
-
-  function attachRankedRobots(games, reports) {
-    const robots = new Map();
-    for (const { name, r } of reports) {
-      if (!robots.has(r.game)) robots.set(r.game, new Map());
-      const lineup = robots.get(r.game);
-      for (const item of [{ name, team: r.team }, ...(r.mates || []), ...(r.opponents || [])]) {
-        const robot = OVR.robotId(item.team);
-        if (!robot) continue;
-        const key = item.name.toLowerCase();
-        if (!lineup.has(key)) lineup.set(key, [item.name, robot]);
-        else if (lineup.get(key)?.[1] !== robot) lineup.set(key, null);
-      }
-    }
-    for (const game of games) {
-      if (robots.has(game.id)) game.robots = [...robots.get(game.id).values()].filter(Boolean);
-    }
-  }
-
-  function findSources(reports) {
-    const found = new Map(), conflicts = new Set();
-    for (const { p, r, first, score } of reports) {
-      if (!teamModes.has(r.mode)) continue;
-      const opponents = names(r.opponents);
-      const related = (p.matches?.rebuilt || []).filter((m) => m.ranked && !m.event && near(m.at, r.at) &&
-        typeof m.replay === 'string' && /^[a-z0-9]+$/i.test(m.replay) &&
-        m.alliance === r.alliance && sameScore([m.scored, m.against], r.score) &&
-        sameSide(names(m.mates), names(r.mates)) && sameSide(names(m.foes), opponents));
-      if (related.length !== 1) continue;
-      const source = { replay: related[0].replay, side: first ? r.alliance : r.alliance === 'red' ? 'blue' : 'red', score };
-      const previous = found.get(r.game);
-      if (previous && (previous.replay !== source.replay || previous.side !== source.side || !sameScore(previous.score, source.score))) conflicts.add(r.game);
-      found.set(r.game, source);
-    }
-    for (const id of conflicts) found.delete(id);
-    return found;
-  }
-
-  function cachedPoints(game, prior) {
-    if (prior?.at !== game.at || prior.mode !== game.mode || !Array.isArray(prior.teamPoints) ||
-      !prior.teamPoints.every((entry) => Array.isArray(entry) && number(entry[1])) ||
-      !sameSide(prior.teamPoints.map(([n]) => n), [...game.A, ...game.B])) return null;
-    const first = sameSide(prior.A, game.A) && sameSide(prior.B, game.B);
-    if (!first && !(sameSide(prior.A, game.B) && sameSide(prior.B, game.A))) return null;
-    const score = first ? prior.score : prior.score?.slice().reverse();
-    return validScore(score) && (game.score == null || sameScore(score, game.score)) ? { score, points: prior.teamPoints } : null;
-  }
-
-  async function collect(games, profiles, loadHeader, cache = [], limit = 24) {
-    const reports = rankedReports(games, profiles);
-    attachRankedRobots(games, reports);
-    const sources = findSources(reports);
-    const cached = new Map(cache.map((g) => [g.id, g]));
-    const jobs = { '2v2': [], '3v3': [] };
-    for (const game of games) {
-      if (!teamModes.has(game.mode)) continue;
-      const prior = cached.get(game.id), saved = cachedPoints(game, prior);
-      if (saved) {
-        game.score ??= saved.score;
-        game.teamPoints = saved.points;
-        game.robots ??= prior.robots;
-      }
-      if (sources.has(game.id) && (!saved || game.robots?.length !== game.A.length + game.B.length)) jobs[game.mode].push(game);
-    }
-    for (const rows of Object.values(jobs)) rows.sort((a, b) => b.at - a.at);
-    const queue = [];
-    while (queue.length < limit && (jobs['2v2'].length || jobs['3v3'].length)) {
-      for (const mode of teamModes) if (jobs[mode].length && queue.length < limit) queue.push(jobs[mode].shift());
-    }
-    let next = 0;
-    await Promise.all(Array.from({ length: Math.min(queue.length, 3) }, async () => {
-      while (next < queue.length) {
-        const game = queue[next++], source = sources.get(game.id);
-        const header = await Promise.resolve().then(() => loadHeader(source.replay)).catch(() => null);
-        const verified = extract(header, game, source);
-        if (verified) {
-          game.score ??= verified.score;
-          game.teamPoints = verified.points;
-          if (verified.robots.length) game.robots = verified.robots;
-        }
-      }
-    }));
-  }
-
   async function tournamentGame(game, loadIndex, loadHeader) {
     const index = await loadIndex(game.eventId, game.seriesId);
     const matches = [];
@@ -199,7 +94,7 @@
     return extract(await loadHeader(matches[0].replay), game, matches[0]);
   }
 
-  const api = { readHeader, collect, tournamentGame };
+  const api = { readHeader, tournamentGame };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else globalThis.FP_REPLAY_STATS = api;
 })();

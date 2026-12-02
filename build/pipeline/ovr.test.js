@@ -638,47 +638,30 @@ test('archive rows become games with the robot each driver used', () => {
   assert.equal(OVR.archiveGame({ ...row, r: 'forfeit' }), null);
 });
 
-test('ranked team replay stats require matching rosters and scores', async () => {
-  const game = { id: 'g', at: 5000, mode: '2v2', A: ['C', 'D'], B: ['A', 'B'], y: 0, score: [900, 1000] };
-  const profiles = { A: {
-    rebuiltRanked: { recent: [{ game: 'g', at: 5000, mode: '2v2', outcome: 'win', alliance: 'red',
-      score: [1000, 900], mates: [{ name: 'B' }], opponents: [{ name: 'C' }, { name: 'D' }] }] },
-    matches: { rebuilt: [{ ranked: true, at: 4990, replay: 'r1', alliance: 'red', scored: 1000, against: 900, mates: ['B'], foes: ['C', 'D'] }] }
-  } };
+test('tournament replay stats require matching rosters and scores', async () => {
+  const game = { id: 'g', at: 5000, mode: '2v2', A: ['C', 'D'], B: ['A', 'B'], y: 0, score: [900, 1000], eventId: 'event', seriesId: 'q1' };
   const header = {
-    meta: { id: 'r1', kind: 'room', at: 4980, robots: [['A', 'red'], ['B', 'red'], ['C', 'blue'], ['D', 'blue']]
-      .map(([name, alliance], i) => ({ id: i + 1, team: 100 + i, name, alliance })) },
+    meta: { id: 'r1', kind: 'event', official: true, event: { id: 'event', sid: 'q1' }, at: 4980,
+      robots: [['A', 'red'], ['B', 'red'], ['C', 'blue'], ['D', 'blue']].map(([name, alliance], i) => ({ id: i + 1, team: 100 + i, name, alliance })) },
     metas: [[1, { phase: 'done', score: { red: { total: 1000 }, blue: { total: 900 } },
       drivers: [700, 300, 850, 0].map((fuel, i) => ({ robot: i + 1, fuel })) }]]
   };
-  await replays.collect([game], profiles, async () => header);
-  assert.deepEqual(game.teamPoints, [['C', 850], ['D', 0], ['A', 700], ['B', 300]]);
-  assert.deepEqual(game.robots, [['C', '102'], ['D', '103'], ['A', '100'], ['B', '101']]);
-  const p = { player: 'A', m2_games: 5, m2_rating: 1200 };
-  OVR.applyRanked([p], [game], 5000);
-  assert.equal(p.m2_pointsAvg, 500);
-  assert.equal(p.m2_pointsAdjustedN, 1);
-  const swapped = { ...game, A: game.B, B: game.A, score: [1000, 900], teamPoints: undefined };
-  await replays.collect([swapped], {}, async () => { throw new Error('cache should be reused'); }, [game]);
-  assert.deepEqual(swapped.teamPoints, game.teamPoints);
-  const rejected = { ...game, teamPoints: undefined };
+  const index = [{ ...header.meta, score: { red: 1000, blue: 900 } }];
+  const load = () => replays.tournamentGame(game, async () => index, async () => header);
+  const replay = await load();
+  assert.deepEqual(replay.score, [900, 1000]);
+  assert.deepEqual(replay.points, [['C', 850], ['D', 0], ['A', 700], ['B', 300]]);
+  assert.deepEqual(replay.robots, [['C', '102'], ['D', '103'], ['A', '100'], ['B', '101']]);
+  // A different driver in the replay, or a final score that doesn't match, is rejected
   header.meta.robots[0].name = 'Substitute';
-  await replays.collect([rejected], profiles, async () => header);
-  assert.equal(rejected.teamPoints, undefined);
+  assert.equal(await load(), null);
   header.meta.robots[0].name = 'A';
   header.metas[0][1].score.red.total++;
-  await replays.collect([rejected], profiles, async () => header);
-  assert.equal(rejected.teamPoints, undefined);
-
-  const tournament = { ...game, eventId: 'event', seriesId: 'q1' };
-  header.meta.kind = 'event';
-  header.meta.official = true;
-  header.meta.event = { id: 'event', sid: 'q1' };
-  header.metas[0][1].score.red.total = 1000;
-  const index = [{ ...header.meta, score: { red: 1000, blue: 900 } }];
-  const replay = await replays.tournamentGame(tournament, async () => index, async () => header);
-  assert.deepEqual(replay.robots, game.robots);
-  assert.deepEqual(replay.points, game.teamPoints);
+  assert.equal(await load(), null);
+  header.metas[0][1].score.red.total--;
+  // So is a replay from another series
+  header.meta.event.sid = 'q2';
+  assert.equal(await load(), null);
 });
 
 test('replay decoder stops reading after the public metadata header', async () => {
